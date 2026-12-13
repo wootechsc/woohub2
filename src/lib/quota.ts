@@ -304,8 +304,8 @@ export async function assertInstanceQuota(tenantId: string | null): Promise<void
     const instances = await prisma.session.count({ where: { tenantId } });
     if (instances >= state.limits.maxInstances) {
         throw new QuotaError(
-            `Instance limit reached (${state.limits.maxInstances}) for the current plan`,
-            "quota_exceeded"
+            `Limite de ${state.limits.maxInstances} instância(s) do seu plano atingido (${instances} em uso). Exclua uma instância para liberar vaga ou faça upgrade do plano.`,
+            "instance_limit_reached"
         );
     }
 }

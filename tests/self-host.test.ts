@@ -33,3 +33,33 @@ describe("autohospedar / gerar stack", () => {
     expect(zip.includes(Buffer.from("woohub-autohospedado/install.sh"))).toBe(true);
   });
 });
+
+import { decideInstanceCreation, resolveLicenseMaxInstances, __resetLicenseLimitCache } from "@/lib/instance-limit";
+
+describe("limite de instâncias por licença", () => {
+  it("positivo abaixo do teto, negativo no teto com upgrade", () => {
+    expect(decideInstanceCreation(4, 5).allowed).toBe(true);
+    const blocked = decideInstanceCreation(5, 5);
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.message).toContain("Exclua uma instância");
+    expect(blocked.message).toContain("upgrade");
+    // excluir libera: uso cai e volta a permitir
+    expect(decideInstanceCreation(4, 5).allowed).toBe(true);
+  });
+  it("teto vem do servidor de licenças, não de edição local", async () => {
+    __resetLicenseLimitCache();
+    const fakeFetch = async () => new Response(JSON.stringify({
+      valid: true, data: { limits: { maxInstances: 3 } },
+    }), { status: 200 });
+    const max = await resolveLicenseMaxInstances(fakeFetch as any,
+      { LICENSE_KEY: "WOHUB-X", LICENSE_MAX_INSTANCES: "999" } as any);
+    expect(max).toBe(3);
+  });
+  it("licença inválida bloqueia criação; sem LICENSE_KEY é SaaS", async () => {
+    __resetLicenseLimitCache();
+    const fakeFetch = async () => new Response(JSON.stringify({ valid: false }), { status: 403 });
+    await expect(resolveLicenseMaxInstances(fakeFetch as any, { LICENSE_KEY: "WOHUB-X" } as any))
+      .rejects.toThrow(/Licença autohospedada inválida/);
+    expect(await resolveLicenseMaxInstances(fakeFetch as any, {} as any)).toBeNull();
+  });
+});

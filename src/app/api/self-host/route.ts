@@ -37,6 +37,7 @@ function publicView(lic: any) {
     domain: sh.domain, profile: sh.profile, maxInstances: lic.maxInstances,
     maxUsers: lic.maxUsers, expiresAt: lic.expiresAt, createdAt: lic.createdAt,
     installationId: sh.installationId, version: sh.reportedVersion ?? null,
+    reportedInstances: sh.reportedInstances ?? null, overLimit: Boolean(sh.overLimit),
     lastHeartbeatAt: sh.lastHeartbeatAt ?? null,
     downloadAvailable: Boolean(sh.downloadHash && !sh.downloadUsedAt
       && sh.downloadExpiresAt && new Date(sh.downloadExpiresAt) > new Date()),

@@ -25,6 +25,7 @@ interface Installation {
   priceCents: number; domain: string; profile: string; maxInstances: number;
   maxUsers: number; expiresAt: string | null; version: string | null;
   lastHeartbeatAt: string | null; downloadAvailable: boolean;
+  reportedInstances: number | null; overLimit: boolean;
 }
 
 export default function AutohospedarPage() {
@@ -107,7 +108,7 @@ export default function AutohospedarPage() {
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Gerar minha stack</CardTitle>
-          <CardDescription>Escolha plano, domínio e recursos. O pacote traz compose, instalador, licença, backup, atualização e rollback.</CardDescription>
+          <CardDescription>Escolha plano, domínio e recursos. Cada licença limita quantas instâncias você pode criar: excluir libera vaga, parar não libera. O pacote traz compose, instalador, licença, backup, atualização e rollback.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-3">
@@ -187,7 +188,8 @@ export default function AutohospedarPage() {
                     <span className="font-semibold">{i.domain}</span>
                     <Badge variant="secondary">{i.plan}</Badge>
                     <Badge>{i.status}</Badge>
-                    <span className="text-slate-500">{i.maxInstances} instâncias · {i.maxUsers} usuários</span>
+                    <span className="text-slate-500">{i.reportedInstances ?? "—"} de {i.maxInstances} instâncias · {i.maxUsers} usuários</span>
+                    {i.overLimit && <Badge variant="destructive">acima do limite — upgrade necessário</Badge>}
                     <span className="text-slate-500">
                       {i.lastHeartbeatAt ? `heartbeat ${new Date(i.lastHeartbeatAt).toLocaleString("pt-BR")}` : "aguardando primeiro heartbeat"}
                     </span>

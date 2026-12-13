@@ -134,6 +134,7 @@ ACME_EMAIL=${ctx.email}
 INSTALLATION_ID=${ctx.installationId}
 LICENSE_KEY=${ctx.licenseKey}
 LICENSE_SERVER_URL=https://api.wootech.com.br
+LICENSE_MAX_INSTANCES=${ctx.maxInstances} # informativo: o teto vale pela licença validada no servidor WooTech, editar aqui não altera
 HEARTBEAT_URL=https://api.wootech.com.br/api/license/heartbeat
 WOOHUB_IMAGE=ghcr.io/wootechsc/woohub2:${SELF_HOST_VERSION}
 ADMIN_EMAIL=${ctx.email}
@@ -185,7 +186,7 @@ licença; suas conversas e dados ficam neste servidor.
 ## Plano
 - Licença ${plan.label}: R$ ${(plan.priceCents / 100).toFixed(2).replace(".", ",")} / ${plan.periodLabel}
 - Setup: R$ 1.275,00 na assinatura; mensalidade 30 dias depois.
-- Limites: ${ctx.maxInstances} instâncias, ${ctx.maxUsers} usuários.
+- Limites da licença: **${ctx.maxInstances} instâncias**, ${ctx.maxUsers} usuários.\n- Regra do slot: conta toda instância existente; **excluir libera a vaga**, parar/desativar não libera. Ao atingir o limite, novas instâncias são bloqueadas com caminho de upgrade no painel WooTech. O teto é validado no servidor de licenças — editar arquivo local não altera.
 - Licença válida até ${ctx.expiresAt} (renovação pelo painel WooTech).
 - VPS recomendada (${ctx.profile}): ${lim.vps}. Custos de VPS/domínio/IA são seus.
 
@@ -247,7 +248,7 @@ echo "Rollback para $OLD aplicado. Confira docker compose ps."
     produto: "WooHub autohospedado", empresa: ctx.company, dominio: ctx.domain,
     email: ctx.email, plano: ctx.plan, licenca_id: ctx.licenseId,
     installation_id: ctx.installationId, validade: ctx.expiresAt,
-    limites: { instancias: ctx.maxInstances, usuarios: ctx.maxUsers },
+    limites: { instancias: ctx.maxInstances, usuarios: ctx.maxUsers, regra_slot: "excluir libera; parar nao libera; teto validado no servidor WooTech" },
     heartbeat: "https://api.wootech.com.br/api/license/heartbeat",
     observacao: "A chave da licença está no .env gerado; não compartilhe este pacote.",
   }, null, 2);

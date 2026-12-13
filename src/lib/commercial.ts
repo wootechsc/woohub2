@@ -1,5 +1,6 @@
 import { prisma } from "./prisma";
 import type { CommercialMode, Prisma } from "@prisma/client";
+import { decideInstanceCreation, resolveLicenseMaxInstances } from "./instance-limit";
 
 export class CommercialRuleError extends Error {
   constructor(public code: string, message: string, public status = 422) {
@@ -54,14 +55,26 @@ export async function createSessionWithCapacity<T>(input: {
   installationId?: string | null;
   create: (tx: Prisma.TransactionClient) => Promise<T>;
 }): Promise<T> {
+  // Autohospedado: teto vem da licença validada no servidor WooTech
+  // (anti-bypass por edição local). SaaS: teto do plano/assinatura.
+  const licenseMax = await resolveLicenseMaxInstances();
   return prisma.$transaction(async (tx) => {
     const keys = [input.resellerId && `reseller:${input.resellerId}`, input.installationId && `installation:${input.installationId}`, `tenant:${input.tenantId}`].filter(Boolean) as string[];
     for (const key of keys) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+    if (licenseMax !== null) {
+      // Slot é da instância criada: conta toda instância existente da
+      // instalação; excluir libera, parar/desativar não libera.
+      const used = await tx.session.count();
+      const decision = decideInstanceCreation(used, licenseMax);
+      if (!decision.allowed) throw new CommercialRuleError("instance_limit_reached", decision.message, 403);
+      return input.create(tx);
+    }
     await assertSubscriptionForCapacity(input.tenantId, tx);
     const count = await tx.session.count({ where: { tenantId: input.tenantId } });
     const subscription = await tx.subscription.findUnique({ where: { tenantId: input.tenantId }, include: { plan: true } });
     const max = subscription?.contractedMaxInstances ?? subscription?.plan.maxInstances ?? 0;
-    if (max <= 0 || count >= max) throw new CommercialRuleError("quota_exceeded", `O limite de ${max} instância(s) foi atingido.`);
+    const decision = decideInstanceCreation(count, max);
+    if (!decision.allowed) throw new CommercialRuleError("instance_limit_reached", decision.message, 403);
     return input.create(tx);
   }, { isolationLevel: "Serializable", maxWait: 5000, timeout: 10000 });
 }

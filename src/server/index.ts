@@ -426,12 +426,14 @@ function startLicenseHeartbeat(): ReturnType<typeof setInterval> | null {
       const instances = sessions.length;
       const connected = sessions.filter((s) => s.status?.toUpperCase() === "CONNECTED").length;
 
-      const res = await fetch(`${process.env.BASE_URL || "http://localhost:3000"}/api/license/heartbeat`, {
+      const licenseServer = (process.env.LICENSE_SERVER_URL || process.env.BASE_URL || "http://localhost:3000").replace(/\/$/, "");
+      const res = await fetch(`${licenseServer}/api/license/heartbeat`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "x-woohub-installation-key": installation.key,
           "x-woohub-installation-id": installation.id,
+          ...(process.env.LICENSE_KEY ? { "x-woohub-license-key": process.env.LICENSE_KEY } : {}),
         },
         body: JSON.stringify({
           protocolVersion: 1,
