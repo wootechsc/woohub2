@@ -13,27 +13,30 @@ const registerSchema = z.object({
 export async function POST(req: Request) {
     try {
         const body = await req.json();
-        const { email, password, name } = registerSchema.parse(body);
+        const parsed = registerSchema.parse(body);
+        const email = parsed.email.trim().toLowerCase();
+        const name = parsed.name.trim();
+        const { password } = parsed;
 
         // Check if registration is enabled
         const systemConfig = await prisma.systemConfig.findUnique({ where: { id: "default" } });
         // @ts-ignore
         if (systemConfig && systemConfig.enableRegistration === false) {
             return NextResponse.json(
-                { error: "Registration is currently disabled by the administrator" },
+                { code: "REGISTRATION_DISABLED", error: "Os cadastros estão temporariamente fechados. Se você já tem uma conta, entre com o seu e-mail." },
                 { status: 403 }
             );
         }
 
         // Check if user already exists
-        const existingUser = await prisma.user.findUnique({
-            where: { email },
+        const existingUser = await prisma.user.findFirst({
+            where: { email: { equals: email, mode: "insensitive" } },
         });
 
         if (existingUser) {
             return NextResponse.json(
-                { error: "User with this email already exists" },
-                { status: 400 }
+                { code: "EMAIL_IN_USE", error: "Não foi possível concluir o cadastro. Se você já tiver uma conta com este e-mail, entre com a sua senha." },
+                { status: 409 }
             );
         }
 
@@ -72,20 +75,20 @@ export async function POST(req: Request) {
 
         return NextResponse.json({
             success: true,
-            message: "User registered successfully",
+            message: "Cadastro realizado com sucesso",
             user: { id: newUser.id, name: newUser.name, email: newUser.email },
         });
     } catch (error: any) {
         if (error instanceof z.ZodError) {
             return NextResponse.json(
-                { error: "Invalid registration data provided" },
+                { code: "INVALID_DATA", error: "Confira os dados informados e tente novamente." },
                 { status: 400 }
             );
         }
 
         console.error("Registration error:", error);
         return NextResponse.json(
-            { error: "Internal server error during registration" },
+            { code: "INTERNAL_ERROR", error: "Não foi possível concluir o cadastro. Tente novamente em alguns instantes." },
             { status: 500 }
         );
     }

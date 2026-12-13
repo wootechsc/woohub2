@@ -169,7 +169,7 @@ export default function Home() {
   ];
 
   return (
-    <div className="flex min-h-screen flex-col bg-white text-slate-900 selection:bg-[#ff5a00]/20 selection:text-[#ea5300]">
+    <div className="flex min-h-screen flex-col overflow-x-clip bg-white text-slate-900 selection:bg-[#ff5a00]/20 selection:text-[#ea5300]">
       <div className="bg-slate-950 px-4 py-2 text-center text-xs text-slate-200">
         A WooHub é uma plataforma independente e não oficial. Não somos afiliados ao WhatsApp ou à Meta.
       </div>
@@ -183,18 +183,18 @@ export default function Home() {
 
       {/* Floating Header */}
       <header className="sticky top-0 z-50 bg-white/90 backdrop-blur-md border-b border-slate-100 transition-all">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between gap-2 sm:gap-4">
           {/* Logo */}
-          <Link href="/" className="flex items-center gap-3 group">
-            <div className="h-10 w-10 rounded-xl bg-gradient-to-tr from-[#ff5a00] to-[#ff843d] flex items-center justify-center text-white shadow-md shadow-[#ff5a00]/20 group-hover:scale-105 transition-transform">
+          <Link href="/" className="flex items-center gap-2 sm:gap-3 group min-w-0 shrink">
+            <div className="h-8 w-8 min-[380px]:h-9 min-[380px]:w-9 sm:h-10 sm:w-10 shrink-0 rounded-xl bg-gradient-to-tr from-[#ff5a00] to-[#ff843d] flex items-center justify-center text-white shadow-md shadow-[#ff5a00]/20 group-hover:scale-105 transition-transform">
               <svg className="w-6 h-6 text-white" viewBox="0 0 24 24" fill="none">
                 <circle cx="8" cy="12" r="4.5" fill="currentColor" />
                 <circle cx="15.5" cy="12" r="5" stroke="currentColor" strokeWidth="2.5" />
               </svg>
             </div>
             <div className="flex flex-col">
-              <span className="text-2xl font-black tracking-tight text-slate-950">woohub</span>
-              <span className="text-[10px] font-semibold tracking-wider uppercase text-[#ff5a00] -mt-1">Instâncias de WhatsApp</span>
+              <span className="text-lg min-[380px]:text-xl sm:text-2xl font-black tracking-tight text-slate-950 leading-none">woohub</span>
+              <span className="hidden min-[420px]:block text-[10px] font-semibold tracking-wider uppercase text-[#ff5a00] mt-0.5 whitespace-nowrap">Instâncias de WhatsApp</span>
             </div>
           </Link>
 
@@ -218,14 +218,14 @@ export default function Home() {
           </nav>
 
           {/* Action CTAs */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1 sm:gap-3 shrink-0">
             <Link href="/auth/login">
-              <Button variant="ghost" className="font-semibold text-slate-700 hover:text-slate-950 hover:bg-slate-100">
+              <Button variant="ghost" className="font-semibold text-slate-700 hover:text-slate-950 hover:bg-slate-100 px-1 min-[380px]:px-2 sm:px-4 text-xs min-[380px]:text-[13px] sm:text-sm">
                 Entrar
               </Button>
             </Link>
             <a href="#planos">
-              <Button className="bg-[#ff5a00] hover:bg-[#ea5300] text-white font-bold px-5 sm:px-6 shadow-md shadow-[#ff5a00]/25 rounded-xl transition-all hover:shadow-lg hover:shadow-[#ff5a00]/35 hover:-translate-y-0.5">
+              <Button className="bg-[#ff5a00] hover:bg-[#ea5300] text-white font-bold px-2 min-[380px]:px-3 sm:px-6 text-xs min-[380px]:text-[13px] sm:text-sm whitespace-nowrap shadow-md shadow-[#ff5a00]/25 rounded-xl transition-all hover:shadow-lg hover:shadow-[#ff5a00]/35 hover:-translate-y-0.5">
                 Contratar Instância
               </Button>
             </a>
@@ -242,13 +242,13 @@ export default function Home() {
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="text-center max-w-4xl mx-auto space-y-6">
               {/* Top Badge */}
-              <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-orange-100/80 border border-orange-200 text-[#ea5300] text-xs sm:text-sm font-bold shadow-2xs">
+              <div className="inline-flex max-w-full items-center gap-2 px-3 sm:px-4 py-1.5 rounded-2xl sm:rounded-full text-center bg-orange-100/80 border border-orange-200 text-[#ea5300] text-xs sm:text-sm font-bold shadow-2xs">
                 <Sparkles className="h-4 w-4 text-[#ff5a00]" />
                 <span>A PLATAFORMA Nº 1 PARA VENDA E ESCALA DE INSTÂNCIAS DE WHATSAPP</span>
               </div>
 
               {/* Main Headline */}
-              <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight text-slate-950 leading-[1.12]">
+              <h1 className="text-[2rem] sm:text-5xl lg:text-6xl font-black tracking-tight text-slate-950 leading-[1.12]">
                 Conecte, Automatize e Escale suas{" "}
                 <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#ff5a00] to-[#ea5300]">
                   Instâncias de WhatsApp
@@ -263,20 +263,20 @@ export default function Home() {
               {/* Hero Action Buttons */}
               <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">
                 <a href="#planos" className="w-full sm:w-auto">
-                  <Button size="lg" className="w-full sm:w-auto h-14 px-8 rounded-xl bg-[#ff5a00] hover:bg-[#ea5300] text-white font-extrabold text-base shadow-xl shadow-[#ff5a00]/30 hover:shadow-2xl hover:shadow-[#ff5a00]/40 transition-all hover:-translate-y-0.5">
+                  <Button size="lg" className="w-full sm:w-auto min-h-14 h-auto py-3 px-5 sm:px-8 whitespace-normal text-center rounded-xl bg-[#ff5a00] hover:bg-[#ea5300] text-white font-extrabold text-base shadow-xl shadow-[#ff5a00]/30 hover:shadow-2xl hover:shadow-[#ff5a00]/40 transition-all hover:-translate-y-0.5">
                     Garantir Minhas Instâncias Agora
                     <ArrowRight className="ml-2 h-5 w-5" />
                   </Button>
                 </a>
                 <Link href="/docs" className="w-full sm:w-auto">
-                  <Button size="lg" variant="outline" className="w-full sm:w-auto h-14 px-8 rounded-xl border-slate-300 font-bold text-slate-700 hover:bg-slate-50 hover:text-slate-950">
+                  <Button size="lg" variant="outline" className="w-full sm:w-auto min-h-14 h-auto py-3 px-5 sm:px-8 whitespace-normal text-center rounded-xl border-slate-300 font-bold text-slate-700 hover:bg-slate-50 hover:text-slate-950">
                     Ver Documentação da API
                   </Button>
                 </Link>
               </div>
 
               {/* Trust Badges */}
-              <div className="pt-10 grid grid-cols-2 sm:grid-cols-4 gap-6 max-w-3xl mx-auto text-left border-t border-slate-200/80 mt-10">
+              <div className="pt-10 grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-6 max-w-3xl mx-auto text-left border-t border-slate-200/80 mt-10">
                 <div className="flex items-center gap-3">
                   <div className="h-10 w-10 rounded-xl bg-orange-100 flex items-center justify-center text-[#ff5a00] font-bold">
                     ⚡

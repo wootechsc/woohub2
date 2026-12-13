@@ -34,7 +34,7 @@ const formSchema = z.object({
 
 export default function RegisterPage() {
     const router = useRouter();
-    const [error, setError] = useState<string | null>(null);
+    const [error, setError] = useState<{ title: string; description: string; showAccessActions: boolean } | null>(null);
     const [success, setSuccess] = useState(false);
     const [loading, setLoading] = useState(false);
 
@@ -54,19 +54,45 @@ export default function RegisterPage() {
         try {
             const response = await fetch('/api/auth/register', {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
+                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    name: values.name,
-                    email: values.email,
+                    name: values.name.trim(),
+                    email: values.email.trim().toLowerCase(),
                     password: values.password,
                 }),
             });
 
             if (!response.ok) {
-                const errorData = await response.json();
-                throw new Error(errorData.error || "Não foi possível concluir o cadastro");
+                const errorData = await response.json().catch(() => ({}));
+                const code = String(errorData.code || "");
+                const raw = String(errorData.error || "");
+                // Nunca exibir a mensagem crua da API (pode vir em inglês).
+                if (response.status === 403 || code === "REGISTRATION_DISABLED" || /registration.*disabled/i.test(raw)) {
+                    setError({
+                        title: "Os cadastros estão temporariamente fechados",
+                        description: "No momento não é possível criar uma conta nova por aqui. Se você já tem uma conta, entre com o seu e-mail. Esqueceu a senha? Fale com o suporte para recuperar o acesso.",
+                        showAccessActions: true,
+                    });
+                } else if (response.status === 409 || code === "EMAIL_IN_USE" || /already exists/i.test(raw)) {
+                    setError({
+                        title: "Não foi possível concluir o cadastro",
+                        description: "Se você já tiver uma conta com este e-mail, entre com a sua senha. Esqueceu a senha? Fale com o suporte para recuperar o acesso. Nenhuma conta duplicada foi criada.",
+                        showAccessActions: true,
+                    });
+                } else if (response.status === 400) {
+                    setError({
+                        title: "Confira os dados informados",
+                        description: "Verifique nome, e-mail e senha (mínimo de 8 caracteres, com letra maiúscula, minúscula e número) e tente novamente.",
+                        showAccessActions: false,
+                    });
+                } else {
+                    setError({
+                        title: "Não foi possível concluir o cadastro",
+                        description: "Ocorreu um erro inesperado. Tente novamente em alguns instantes. Se você já tem uma conta, entre com o seu e-mail.",
+                        showAccessActions: true,
+                    });
+                }
+                return;
             }
 
             setSuccess(true);
@@ -74,8 +100,12 @@ export default function RegisterPage() {
                 router.push('/auth/login?callbackUrl=%2Fonboarding');
             }, 1200);
 
-        } catch (err: any) {
-            setError(err.message || "Ocorreu um erro inesperado. Tente novamente.");
+        } catch {
+            setError({
+                title: "Não foi possível concluir o cadastro",
+                description: "Verifique sua conexão e tente novamente. Se você já tem uma conta, entre com o seu e-mail.",
+                showAccessActions: true,
+            });
         } finally {
             setLoading(false);
         }
@@ -113,10 +143,21 @@ export default function RegisterPage() {
                     <p className="text-muted-foreground mt-2">Comece agora com a Woohub</p>
                 </div>
 
-                <div className="glass-panel rounded-3xl p-8 shadow-2xl shadow-black/5 dark:shadow-black/40">
+                <div className="glass-panel rounded-3xl p-5 sm:p-8 shadow-2xl shadow-black/5 dark:shadow-black/40">
                     {error && (
-                        <div className="mb-6 p-4 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-sm text-center font-medium animate-in shake duration-300">
-                            {error}
+                        <div role="alert" className="mb-6 p-4 rounded-xl bg-destructive/10 border border-destructive/20 text-sm animate-in shake duration-300">
+                            <p className="font-semibold text-destructive">{error.title}</p>
+                            <p className="mt-1 leading-relaxed text-foreground/80">{error.description}</p>
+                            {error.showAccessActions && (
+                                <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+                                    <Button asChild className="flex-1">
+                                        <Link href="/auth/login">Entrar na minha conta</Link>
+                                    </Button>
+                                    <Button asChild variant="outline" className="flex-1 whitespace-normal h-auto min-h-10 py-2 text-center">
+                                        <a href="mailto:suporte@woohub.app?subject=Recuperar%20acesso%20WooHub">Recuperar senha com o suporte</a>
+                                    </Button>
+                                </div>
+                            )}
                         </div>
                     )}
 
