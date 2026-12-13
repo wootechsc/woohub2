@@ -109,8 +109,8 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
                         <div className="flex flex-1 overflow-hidden min-h-0 relative">
                             <SidebarShell
                                 appName={appName}
-                                userName={session?.user?.name}
-                                userEmail={session?.user?.email}
+                                userName={session?.user?.name ?? null}
+                                userEmail={session?.user?.email ?? null}
                                 version={pkg.version}
                                 userRole={userRole}
                             />
