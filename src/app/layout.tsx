@@ -3,7 +3,6 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/providers";
 import { TopLoader } from "@/components/ui/top-loader";
-import { prisma } from "@/lib/prisma";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -27,69 +26,61 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-export async function generateMetadata(): Promise<Metadata> {
-  let appName = "WOOTECH";
-  try {
-    // @ts-ignore
-    const config = await prisma.systemConfig.findUnique({ where: { id: "default" } });
-    if (config?.appName) appName = config.appName;
-  } catch (e) {
-    console.error("Failed to fetch system config for metadata:", e);
-  }
+// Metadata estática: o painel roda como front estático (Cloudflare Pages);
+// o nome/branding dinâmico (systemConfig/white-label) é aplicado no cliente
+// pelo layout do dashboard via /api/settings/system.
+const APP_NAME = process.env.NEXT_PUBLIC_APP_NAME || "WOOTECH";
 
-  const appDefaultTitle = `${appName} | API de WhatsApp`;
-
-  return {
-    metadataBase: new URL(APP_URL),
-    title: {
-      default: appDefaultTitle,
-      template: `%s | ${appName}`,
-    },
-    description: APP_DESCRIPTION,
-    applicationName: appName,
-    generator: "Next.js",
-    keywords: [
-      "api whatsapp", "whatsapp api", "whatsapp bot", "gateway whatsapp", "gerenciamento whatsapp",
-      "self-hosted", "whatsapp multi-device", "resposta automática",
-      "painel whatsapp", "whatsapp web api"
-    ],
-    referrer: "origin-when-cross-origin",
-    authors: [{ name: appName }],
-    creator: appName,
-    publisher: appName,
-    formatDetection: { telephone: false },
-    robots: {
+export const metadata: Metadata = {
+  metadataBase: new URL(APP_URL),
+  title: {
+    default: `${APP_NAME} | API de WhatsApp`,
+    template: `%s | ${APP_NAME}`,
+  },
+  description: APP_DESCRIPTION,
+  applicationName: APP_NAME,
+  generator: "Next.js",
+  keywords: [
+    "api whatsapp", "whatsapp api", "whatsapp bot", "gateway whatsapp", "gerenciamento whatsapp",
+    "self-hosted", "whatsapp multi-device", "resposta automática",
+    "painel whatsapp", "whatsapp web api"
+  ],
+  referrer: "origin-when-cross-origin",
+  authors: [{ name: APP_NAME }],
+  creator: APP_NAME,
+  publisher: APP_NAME,
+  formatDetection: { telephone: false },
+  robots: {
+    index: process.env.NEXT_PUBLIC_ALLOW_INDEXING === "true",
+    follow: process.env.NEXT_PUBLIC_ALLOW_INDEXING === "true",
+    googleBot: {
       index: process.env.NEXT_PUBLIC_ALLOW_INDEXING === "true",
       follow: process.env.NEXT_PUBLIC_ALLOW_INDEXING === "true",
-      googleBot: {
-        index: process.env.NEXT_PUBLIC_ALLOW_INDEXING === "true",
-        follow: process.env.NEXT_PUBLIC_ALLOW_INDEXING === "true",
-        "max-video-preview": -1,
-        "max-image-preview": "large",
-        "max-snippet": -1,
-      },
+      "max-video-preview": -1,
+      "max-image-preview": "large",
+      "max-snippet": -1,
     },
-    openGraph: {
-      type: "website",
-      locale: "pt_BR",
-      siteName: appName,
-      title: appDefaultTitle,
-      description: APP_DESCRIPTION,
-      url: APP_URL,
-    },
-    twitter: {
-      card: "summary_large_image",
-      title: appDefaultTitle,
-      description: APP_DESCRIPTION,
-    },
-    other: {
-      "mobile-web-app-capable": "yes",
-      "apple-mobile-web-app-capable": "yes",
-      "apple-mobile-web-app-status-bar-style": "default",
-      "apple-mobile-web-app-title": appName,
-    },
-  };
-}
+  },
+  openGraph: {
+    type: "website",
+    locale: "pt_BR",
+    siteName: APP_NAME,
+    title: `${APP_NAME} | API de WhatsApp`,
+    description: APP_DESCRIPTION,
+    url: APP_URL,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: `${APP_NAME} | API de WhatsApp`,
+    description: APP_DESCRIPTION,
+  },
+  other: {
+    "mobile-web-app-capable": "yes",
+    "apple-mobile-web-app-capable": "yes",
+    "apple-mobile-web-app-status-bar-style": "default",
+    "apple-mobile-web-app-title": APP_NAME,
+  },
+};
 
 export default function RootLayout({
   children,

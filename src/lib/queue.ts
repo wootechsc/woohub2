@@ -7,7 +7,8 @@ import { isQuotaError } from "./quota";
 import { ensureTenantForUser } from "./access";
 import { executeWebhookJob, type WebhookJobPayload } from "./webhook";
 import { waManager } from "@/modules/whatsapp/manager";
-import { toPhoneJid, resolveWhatsAppJid } from "./phone";
+import { toPhoneJid } from "./phone";
+import { resolveWhatsAppJid } from "./phone-server";
 
 /**
  * Durable outbound queue (MessageJob).

@@ -13,6 +13,7 @@ import { ptBR } from "date-fns/locale";
 import { useSession } from "next-auth/react";
 import { toast } from "sonner";
 import { io, Socket } from "socket.io-client";
+import { socketOptions, socketUrl } from "@/lib/api-base";
 import { useRoleTheme } from "./role-theme";
 
 interface NavbarProps {
@@ -61,9 +62,7 @@ export function Navbar({ appName, userRole }: NavbarProps) {
         fetchNotifications();
 
         if (session?.user?.id) {
-            const socketInstance = io({
-                path: "/api/socket/io",
-            });
+            const socketInstance = io(socketUrl(), { ...socketOptions });
 
             socketInstance.on("connect", () => {
                 socketInstance.emit("join-user-room", session.user.id);

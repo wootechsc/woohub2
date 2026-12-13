@@ -1,30 +1,43 @@
-import { auth } from "@/lib/auth";
+"use client";
+
+// Antes: auth()+cookie+canAccessSession no servidor. Agora: sessão client,
+// cookie sessionId lido no navegador e acesso validado pela API
+// (/api/sessions lista só as acessíveis; chat APIs retornam 403 sem acesso).
+import { useEffect, useState } from "react";
+import { useSession } from "next-auth/react";
 import { ChatInterface } from "@/components/chat/chat-interface";
 import { ChatLayoutClient } from "@/components/chat/chat-layout-client";
-import { cookies } from "next/headers";
-import { canAccessSession } from "@/lib/api-auth";
 import { SessionGuard } from "@/components/dashboard/session-guard";
+import { getCookie } from "@/lib/client-cookie";
 
-export default async function ChatPage() {
-    const session = await auth();
-    console.log("ChatPage Session (Role debug):", session?.user?.role);
+function useValidSessionId() {
+    const { data: session, status } = useSession();
+    const [validSessionId, setValidSessionId] = useState<string | null>(null);
+    const [checked, setChecked] = useState(false);
+    useEffect(() => {
+        if (status !== "authenticated") return;
+        const cookieId = getCookie("sessionId");
+        if (!cookieId) { setChecked(true); return; }
+        let cancelled = false;
+        fetch("/api/sessions")
+            .then((r) => r.json())
+            .then((body) => {
+                const list = body?.data ?? [];
+                if (!cancelled && list.some((s: any) => s.sessionId === cookieId)) {
+                    setValidSessionId(cookieId);
+                }
+            })
+            .catch(() => {})
+            .finally(() => { if (!cancelled) setChecked(true); });
+        return () => { cancelled = true; };
+    }, [status]);
+    return { session, status, validSessionId, checked };
+}
 
-    if (!session?.user?.id) return <div>Não autorizado</div>;
-
-    const cookieStore = await cookies();
-    const sessionId = cookieStore.get("sessionId")?.value;
-    let validSessionId: string | null = null;
-
-    if (sessionId) {
-        // Validate access
-        const hasAccess = await canAccessSession(session.user.id, session.user.role, sessionId);
-        if (hasAccess) {
-            // Ideally also check if CONNECTED but canAccessSession checks ownership.
-            // We can do an extra check if needed.
-            validSessionId = sessionId;
-        }
-    }
-
+export default function ChatPage() {
+    const { session, validSessionId, checked } = useValidSessionId();
+    if (checked && !session?.user?.id) return <div>Não autorizado</div>;
+    if (!checked) return null;
     if (!validSessionId) {
         return (
             <SessionGuard>
@@ -32,7 +45,6 @@ export default async function ChatPage() {
             </SessionGuard>
         );
     }
-
     return (
         <div className="h-[calc(100vh-6.5rem)] sm:h-[calc(100vh-6rem)]">
             <ChatLayoutClient key={validSessionId} sessionId={validSessionId} />

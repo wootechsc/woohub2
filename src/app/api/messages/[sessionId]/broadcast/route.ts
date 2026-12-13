@@ -4,7 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { waManager } from "@/modules/whatsapp/manager";
 import { getAuthenticatedUser, canAccessSession } from "@/lib/api-auth";
 import { enqueueSendJob } from "@/lib/queue";
-import { toPhoneJid, resolveWhatsAppJid } from "@/lib/phone";
+import { toPhoneJid } from "@/lib/phone";
+import { resolveWhatsAppJid } from "@/lib/phone-server";
 import { z } from "zod";
 
 const MAX_BROADCAST_RECIPIENTS = Math.max(

@@ -1,4 +1,13 @@
-import { auth } from "@/lib/auth";
+"use client";
+
+// Layout do painel no cliente (separação front/back 2026-12-13): antes lia
+// auth()+Prisma no servidor; agora sessão via NextAuth client (cookie na
+// origem da API) e config/branding via API. Guardas de papel idênticas às
+// do layout servidor; a autorização real continua nas APIs (proxy/back).
+import { useEffect, useState } from "react";
+import { useSession } from "next-auth/react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Suspense } from "react";
 import { Navbar } from "@/components/dashboard/navbar";
 import { RoleBanner } from "@/components/dashboard/role-banner";
 import { SessionProvider } from "@/components/dashboard/session-provider";
@@ -7,122 +16,96 @@ import { SidebarShell } from "@/components/dashboard/sidebar-shell";
 import { UpdateChecker } from "@/components/dashboard/update-checker";
 import { RegistrationWarning } from "@/components/dashboard/registration-warning";
 import { RoleThemeProvider } from "@/components/dashboard/role-theme";
-import { prisma } from "@/lib/prisma";
-import { headers } from "next/headers";
-import { redirect } from "next/navigation";
-import { logger } from "@/lib/logger";
 import { Toaster } from "sonner";
 import pkg from "../../../package.json";
 
-export default async function DashboardLayout({
-    children,
-}: {
-    children: React.ReactNode;
-}) {
-    const session = await auth();
-    let appName = "WOOTECH";
-    let registrationEnabled = true;
+function DashboardShell({ children }: { children: React.ReactNode }) {
+    const { data: session, status } = useSession();
+    const pathname = usePathname() || "";
+    const searchParams = useSearchParams();
+    const router = useRouter();
+    const [appName, setAppName] = useState("WOOTECH");
+    const [registrationEnabled, setRegistrationEnabled] = useState(true);
 
-    try {
-        // @ts-ignore
-        const systemConfig = await prisma.systemConfig.findUnique({ where: { id: "default" } });
-        appName = systemConfig?.appName || appName;
-        registrationEnabled = systemConfig?.enableRegistration ?? registrationEnabled;
-    } catch (e) {
-        logger.error("DashboardLayout", "systemConfig unavailable, using defaults:", e);
-    }
+    const userRole = (session?.user as any)?.role as string | undefined;
 
-    let userRole = (session?.user as any)?.role as string;
-    let userId = session?.user?.id;
-    const userEmail = session?.user?.email;
-
-    // Direct database role lookup to ensure role changes (e.g. MEGA_ADMIN) take effect immediately without stale JWT session
-    if (userId || userEmail) {
-        try {
-            const dbUser = await prisma.user.findFirst({
-                where: {
-                    OR: [
-                        ...(userId ? [{ id: userId }] : []),
-                        ...(userEmail ? [{ email: userEmail }] : []),
-                    ],
-                },
-                select: { id: true, role: true, name: true },
-            });
-            if (dbUser) {
-                userRole = dbUser.role;
-                userId = dbUser.id;
-            }
-        } catch (e) {
-            logger.error("DashboardLayout", "Failed to resolve dbUser role:", e);
+    useEffect(() => {
+        if (status === "unauthenticated") {
+            const cb = encodeURIComponent(pathname || "/dashboard");
+            router.replace(`/auth/login?callbackUrl=${cb}`);
         }
-    }
+    }, [status, pathname, router]);
 
     // Guard de papéis: Mega Admin só plataforma; Super só revenda; cliente
     // nunca mega/super. Única exceção: Mega em modo suporte explícito à
     // revenda (?supportResellerId=, auditado nas APIs super-admin).
-    {
-        const h = await headers();
-        const pathname = h.get("x-woohub-pathname") || "";
-        const search = h.get("x-woohub-search") || "";
-        const supportMode = pathname.startsWith("/dashboard/super-admin") && new URLSearchParams(search).has("supportResellerId");
-        if (pathname && userRole === "MEGA_ADMIN" && !supportMode) {
-            const allowed = pathname.startsWith("/dashboard/mega-admin") || pathname === "/dashboard/plans" || pathname.startsWith("/dashboard/system-monitor");
-            if (!allowed) redirect("/dashboard/mega-admin");
-        } else if (pathname && (userRole === "SUPER_ADMIN" || userRole === "SUPERADMIN")) {
-            if (!pathname.startsWith("/dashboard/super-admin")) redirect("/dashboard/super-admin");
-        } else if (pathname && userRole && userRole !== "MEGA_ADMIN") {
-            if (pathname.startsWith("/dashboard/mega-admin") || pathname.startsWith("/dashboard/super-admin")) redirect("/dashboard");
+    useEffect(() => {
+        if (status !== "authenticated" || !userRole || !pathname) return;
+        const supportMode =
+            pathname.startsWith("/dashboard/super-admin") && searchParams.has("supportResellerId");
+        if (userRole === "MEGA_ADMIN" && !supportMode) {
+            const allowed =
+                pathname.startsWith("/dashboard/mega-admin") ||
+                pathname === "/dashboard/plans" ||
+                pathname.startsWith("/dashboard/system-monitor");
+            if (!allowed) router.replace("/dashboard/mega-admin");
+        } else if (userRole === "SUPER_ADMIN" || userRole === "SUPERADMIN") {
+            if (!pathname.startsWith("/dashboard/super-admin")) router.replace("/dashboard/super-admin");
+        } else if (userRole !== "MEGA_ADMIN") {
+            if (pathname.startsWith("/dashboard/mega-admin") || pathname.startsWith("/dashboard/super-admin")) {
+                router.replace("/dashboard");
+            }
         }
-    }
+    }, [status, userRole, pathname, searchParams, router]);
 
-    // Resolve white label reseller branding if applicable
-    if (userId) {
-        try {
-            if (userRole === "SUPER_ADMIN" || userRole === "SUPERADMIN") {
-                const reseller = await prisma.reseller.findFirst({
-                    where: { ownerId: userId },
-                    include: { branding: true },
-                });
-                if (reseller?.branding?.name) {
-                    appName = reseller.branding.name;
+    useEffect(() => {
+        if (status !== "authenticated") return;
+        let cancelled = false;
+        (async () => {
+            try {
+                const res = await fetch("/api/settings/branding").then(async (r) => (r.ok ? r : fetch("/api/settings/system")));
+                const body = await res.json().catch(() => ({}));
+                if (!cancelled && body?.data) {
+                    if (body.data.appName) setAppName(body.data.appName);
+                    setRegistrationEnabled(body.data.registrationEnabled ?? body.data.enableRegistration ?? true);
                 }
-            } else if (userRole !== "MEGA_ADMIN") {
-                const membership = await prisma.tenantMember.findFirst({
-                    where: { userId },
-                    include: {
-                        tenant: {
-                            include: {
-                                reseller: {
-                                    include: { branding: true },
-                                },
-                            },
-                        },
-                    },
-                });
-                if (membership?.tenant?.reseller?.branding?.name) {
-                    appName = membership.tenant.reseller.branding.name;
+            } catch {
+                // mantém padrões
+            }
+            // White-label da revenda (super admin): nome da marca dele.
+            if (userRole === "SUPER_ADMIN" || userRole === "SUPERADMIN") {
+                try {
+                    const res = await fetch("/api/super-admin/branding");
+                    const body = await res.json().catch(() => ({}));
+                    if (!cancelled && body?.data?.name) setAppName(body.data.name);
+                } catch {
+                    // mantém nome do sistema
                 }
             }
-        } catch (e) {
-            logger.error("DashboardLayout", "Failed to resolve reseller branding:", e);
-        }
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, [status, userRole]);
+
+    if (status === "loading") {
+        return (
+            <div className="flex h-screen items-center justify-center bg-slate-50 text-sm text-slate-500">
+                Carregando painel…
+            </div>
+        );
     }
+    if (status === "unauthenticated") return null;
 
     return (
         <SessionProvider>
             <SidebarProvider>
-                <RoleThemeProvider userRole={userRole}>
+                <RoleThemeProvider userRole={userRole ?? ""}>
                     <UpdateChecker />
-                    <RegistrationWarning
-                        role={userRole}
-                        registrationEnabled={registrationEnabled}
-                    />
+                    <RegistrationWarning role={userRole} registrationEnabled={registrationEnabled} />
                     <div className="flex flex-col h-screen bg-slate-50 relative overflow-hidden" suppressHydrationWarning={true}>
-                        {/* Top Role Banner matching mockup spanning full width */}
-                        <RoleBanner userRole={userRole} />
-
+                        <RoleBanner userRole={userRole ?? ""} />
                         <div className="flex flex-1 overflow-hidden min-h-0 relative">
-                            {/* Sidebar */}
                             <SidebarShell
                                 appName={appName}
                                 userName={session?.user?.name}
@@ -130,13 +113,8 @@ export default async function DashboardLayout({
                                 version={pkg.version}
                                 userRole={userRole}
                             />
-
-                            {/* Main Content Area */}
                             <div className="flex-1 flex flex-col overflow-hidden min-w-0 relative z-10" suppressHydrationWarning={true}>
-                                {/* Navbar */}
-                                <Navbar appName={appName} userRole={userRole} />
-
-                                {/* Scrollable Main View */}
+                                <Navbar appName={appName} userRole={userRole ?? ""} />
                                 <main className="flex-1 overflow-auto overflow-x-hidden min-w-0 p-3 sm:p-6 lg:p-8 styled-scrollbar bg-slate-50/60">
                                     {children}
                                 </main>
@@ -147,5 +125,13 @@ export default async function DashboardLayout({
                 </RoleThemeProvider>
             </SidebarProvider>
         </SessionProvider>
+    );
+}
+
+export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+    return (
+        <Suspense fallback={null}>
+            <DashboardShell>{children}</DashboardShell>
+        </Suspense>
     );
 }

@@ -11,7 +11,7 @@ import { MessageSquarePlus, Search, MessageCircle, X, Tag, MoreHorizontal, Corne
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { getChatsStatus } from "@/app/dashboard/chat/actions";
+import { getChatsStatus } from "@/lib/chat-api";
 import { useSocket } from "./socket-context";
 import { toast } from "sonner";
 

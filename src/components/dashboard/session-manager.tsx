@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { io, Socket } from 'socket.io-client';
+import { socketOptions, socketUrl } from "@/lib/api-base";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
@@ -67,10 +68,7 @@ export function SessionManager({ user }: { user: any }) {
         fetchSessions();
         fetchQuota();
 
-        const socketInstance = io({
-            path: "/api/socket/io",
-            addTrailingSlash: false,
-        });
+        const socketInstance = io(socketUrl(), { ...socketOptions });
 
         socketInstance.on('connection.update', (data: { sessionId: string; status: string; qr: string }) => {
             setSessions((prev) =>

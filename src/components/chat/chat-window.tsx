@@ -17,7 +17,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { getChatMessages, sendChatMessage, sendMediaMessage } from "@/app/dashboard/chat/actions";
+import { getChatMessages, sendChatMessage, sendMediaMessage } from "@/lib/chat-api";
+import { resolveAssetUrl } from "@/lib/api-base";
 import { useSocket } from "./socket-context";
 
 interface Message {
@@ -501,7 +502,7 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
                                         {/* IMAGE */}
                                         {msg.type === 'IMAGE' && msg.mediaUrl && (
                                             <div className="relative group/media">
-                                                <LazyMedia src={msg.mediaUrl} alt="Imagem" />
+                                                <LazyMedia src={resolveAssetUrl(msg.mediaUrl)} alt="Imagem" />
                                                 <Button size="icon" variant="secondary" className="absolute top-2 right-2 h-8 w-8 rounded-full opacity-0 group-hover/media:opacity-100 transition-opacity bg-background/80 backdrop-blur-sm"
                                                     onClick={() => handleDownload(msg.mediaUrl!, `IMAGE-${msg.keyId}.jpg`)}><Download className="h-4 w-4" /></Button>
                                             </div>
@@ -509,7 +510,7 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
                                         {/* VIDEO */}
                                         {msg.type === 'VIDEO' && msg.mediaUrl && (
                                             <div className="relative group/media">
-                                                <LazyVideo src={msg.mediaUrl} />
+                                                <LazyVideo src={resolveAssetUrl(msg.mediaUrl)} />
                                                 <Button size="icon" variant="secondary" className="absolute top-2 right-2 h-8 w-8 rounded-full opacity-0 group-hover/media:opacity-100 transition-opacity bg-background/80 backdrop-blur-sm z-10"
                                                     onClick={() => handleDownload(msg.mediaUrl!, `VIDEO-${msg.keyId}.mp4`)}><Download className="h-4 w-4" /></Button>
                                             </div>
@@ -517,14 +518,14 @@ export function ChatWindow({ sessionId, jid, name, onBack }: ChatWindowProps) {
                                         {/* AUDIO */}
                                         {msg.type === 'AUDIO' && msg.mediaUrl && (
                                             <div className="flex items-center gap-2 mb-1.5">
-                                                <audio src={msg.mediaUrl} controls className="h-8 max-w-[200px]" preload="none" />
+                                                <audio src={resolveAssetUrl(msg.mediaUrl)} controls className="h-8 max-w-[200px]" preload="none" />
                                                 <Button size="icon" variant="ghost" className="h-8 w-8 rounded-full" onClick={() => handleDownload(msg.mediaUrl!, `AUDIO-${msg.keyId}.mp3`)}><Download className="h-3.5 w-3.5" /></Button>
                                             </div>
                                         )}
                                         {/* STICKER */}
                                         {msg.type === 'STICKER' && msg.mediaUrl && (
                                             <div className="relative group/media mb-1">
-                                                <img src={msg.mediaUrl} alt="Figura" className="max-h-32 object-contain rounded-lg" loading="lazy" />
+                                                <img src={resolveAssetUrl(msg.mediaUrl)} alt="Figura" className="max-h-32 object-contain rounded-lg" loading="lazy" />
                                                 <Button size="icon" variant="secondary" className="absolute -top-1 -right-1 h-6 w-6 rounded-full opacity-0 group-hover/media:opacity-100 transition-opacity bg-background/80 backdrop-blur-sm"
                                                     onClick={() => handleDownload(msg.mediaUrl!, `STICKER-${msg.keyId}.webp`)}><Download className="h-3 w-3" /></Button>
                                             </div>

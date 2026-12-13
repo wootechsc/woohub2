@@ -1,9 +1,10 @@
-import { auth } from "@/lib/auth";
+"use client";
+
+import { useSession } from "next-auth/react";
 import { SessionManager } from "@/components/dashboard/session-manager";
 
-export default async function SessionsPage() {
-    const session = await auth();
-
+export default function SessionsPage() {
+    const { data: session } = useSession();
     return (
         <div className="space-y-6 max-w-7xl mx-auto">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">

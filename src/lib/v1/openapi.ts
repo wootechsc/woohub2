@@ -1,5 +1,5 @@
 import { API_KEY_SCOPES } from "@/lib/permissions";
-import { WEBHOOK_EVENT_TYPES } from "@/lib/webhook";
+import { WEBHOOK_EVENT_TYPES } from "@/lib/webhook-events";
 
 /**
  * OpenAPI 3.1 da API pública Woohub (`/api/v1`), em português.

@@ -74,7 +74,20 @@ export default function ApiKeysPage() {
         try {
             const res = await fetch("/api/api-keys");
             const data = await res.json();
-            if (res.ok && data.status) setKeys(data.data);
+            if (res.ok && data.status) {
+                // Chaves legadas podem trazer scopes como objeto/string;
+                // normaliza p/ array (sem isso a tela quebra em scopes.map).
+                setKeys((data.data ?? []).map((k: any) => ({
+                    ...k,
+                    scopes: Array.isArray(k.scopes)
+                        ? k.scopes
+                        : typeof k.scopes === "string"
+                          ? k.scopes.split(",").map((x: string) => x.trim()).filter(Boolean)
+                          : k.scopes && typeof k.scopes === "object"
+                            ? Object.keys(k.scopes)
+                            : [],
+                })));
+            }
             else toast.error(data.message || "Não foi possível carregar as chaves de API");
         } catch {
             toast.error("Erro de conexão ao carregar as chaves de API");

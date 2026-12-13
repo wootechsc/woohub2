@@ -3,7 +3,22 @@ import path from "path";
 
 const isDev = process.env.NODE_ENV === "development";
 
+const staticExport = process.env.WOOHUB_STATIC_EXPORT === "1";
+
 const nextConfig: NextConfig = {
+  // Front estático p/ Cloudflare Pages (hub.wootech.com.br); sem a env,
+  // o monolito/API builda exatamente como antes.
+  ...(staticExport
+    ? {
+        output: "export" as const,
+        images: { unoptimized: true },
+        trailingSlash: false,
+        // O export exclui src/app/api (back) e o typecheck completo roda
+        // no build do monolito/CI com o Prisma gerado; aqui ele só
+        // apontaria para rotas do back fora do front.
+        typescript: { ignoreBuildErrors: true },
+      }
+    : {}),
   devIndicators: false,
   serverExternalPackages: ["sharp", "bcryptjs"],
   turbopack: {

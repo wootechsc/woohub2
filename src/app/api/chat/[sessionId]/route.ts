@@ -33,8 +33,12 @@ export async function GET(
 
         const dbSessionId = session.id;
 
-        // Fetch chats using the new ChatService
-        const chatList = await ChatService.getChatsList(session.id);
+        // Fetch chats using the new ChatService (paginação/busca aditivas p/ painel Pages)
+        const sp = request.nextUrl.searchParams;
+        const limit = Math.min(200, Math.max(1, parseInt(sp.get("limit") || "50", 10) || 50));
+        const chatList = await ChatService.getChatsList(
+            session.id, limit, sp.get("before") || undefined, sp.get("search") || undefined
+        );
 
         return NextResponse.json({ status: true, message: "Chats fetched successfully", data: chatList });
     } catch (error) {

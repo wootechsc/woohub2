@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { resolveToPhoneJid, isLidJid } from "@/lib/jid-utils";
 import { NextResponse, NextRequest } from "next/server";
 import { getAuthenticatedUser, canAccessSession } from "@/lib/api-auth";
+import { ChatService } from "@/modules/whatsapp/chat.service";
 
 export async function GET(
     request: NextRequest,
@@ -33,6 +34,18 @@ export async function GET(
         }
 
         const dbSessionId = session.id;
+
+        // Paginação aditiva (painel Pages): ?limit=&before= usa o mesmo
+        // serviço das antigas Server Actions, com hasMore. Sem params,
+        // comportamento legado intacto (100 mais recentes).
+        const sp = request.nextUrl.searchParams;
+        if (sp.has("limit") || sp.has("before")) {
+            const limit = Math.min(200, Math.max(1, parseInt(sp.get("limit") || "50", 10) || 50));
+            const { messages, hasMore } = await ChatService.getMessages(
+                dbSessionId, decodedJid, limit, sp.get("before") || undefined
+            );
+            return NextResponse.json({ status: true, data: messages, hasMore });
+        }
 
         const messages = await prisma.message.findMany({
             where: {

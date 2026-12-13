@@ -10,6 +10,7 @@ import { ArrowLeft, Play, Square, RotateCcw, LogOut, Power, Trash2, QrCode, Acti
 import Link from "next/link";
 import TestInteractiveCard from "@/components/sessions/test-interactive-card";
 import { io, Socket } from "socket.io-client";
+import { socketOptions, socketUrl } from "@/lib/api-base";
 import { QRCodeSVG } from "qrcode.react";
 import {
     AlertDialog,
@@ -56,7 +57,13 @@ const STATUS_LABELS: Record<string, string> = {
 export default function SessionDetailPage() {
     const params = useParams();
     const router = useRouter();
-    const sessionId = params.sessionId as string;
+    const rawParam = params.sessionId as string;
+    const sessionId =
+        rawParam && rawParam !== "_"
+            ? rawParam
+            : typeof window !== "undefined"
+              ? decodeURIComponent(window.location.pathname.split("/").filter(Boolean).pop() || "")
+              : rawParam;
 
     const [session, setSession] = useState<SessionDetail | null>(null);
     const [loading, setLoading] = useState(true);
@@ -113,10 +120,7 @@ export default function SessionDetailPage() {
     useEffect(() => {
         fetchSession();
 
-        const socketInstance = io({
-            path: "/api/socket/io",
-            addTrailingSlash: false,
-        });
+        const socketInstance = io(socketUrl(), { ...socketOptions });
 
         socketInstance.on("connect", () => {
             console.log("Connected to socket");

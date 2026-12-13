@@ -1,7 +1,8 @@
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import { normalizeJid } from "@/lib/jid-utils";
-import { toPhoneJid, resolveWhatsAppJid } from "@/lib/phone";
+import { toPhoneJid } from "@/lib/phone";
+import { resolveWhatsAppJid } from "@/lib/phone-server";
 import { waManager } from "@/modules/whatsapp/manager";
 import { onMessageSent } from "@/lib/webhook";
 import Sticker from "wa-sticker-formatter";

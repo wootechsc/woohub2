@@ -1,4 +1,9 @@
-import { prisma } from "@/lib/prisma";
+"use client";
+
+// Home do painel no cliente (separação front/back 2026-12-13): números via
+// /api/dashboard/stats (back novo) com fallback /api/sessions +
+// /api/tenants/usage na API atual. Sem números fictícios: zero é zero.
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
     Radio,
@@ -16,113 +21,73 @@ import {
     Bot,
     TrendingUp,
 } from "lucide-react";
-import { auth } from "@/lib/auth";
-import { getAccessibleSessions } from "@/lib/api-auth";
-import { redirect } from "next/navigation";
 
-export const dynamic = 'force-dynamic';
+type Stats = {
+    connectedSessions: number;
+    messagesToday: number;
+    contacts: number;
+    totalMessages: number;
+    sessions: Array<{ name: string; status: string; linkedPhone?: string | null }>;
+};
 
-export default async function DashboardPage() {
-    const session = await auth();
-    if (!session?.user) {
-        redirect("/auth/login");
-    }
+export default function DashboardPage() {
+    const [stats, setStats] = useState<Stats>({
+        connectedSessions: 0,
+        messagesToday: 0,
+        contacts: 0,
+        totalMessages: 0,
+        sessions: [],
+    });
 
-    const userId = session.user.id;
-    const userEmail = session.user.email;
-    let userRole = (session.user as any)?.role || "OWNER";
-
-    if (userId || userEmail) {
-        try {
-            const dbUser = await prisma.user.findFirst({
-                where: {
-                    OR: [
-                        ...(userId ? [{ id: userId }] : []),
-                        ...(userEmail ? [{ email: userEmail }] : []),
-                    ],
-                },
-                select: { role: true },
-            });
-            if (dbUser?.role) {
-                userRole = dbUser.role;
-            }
-        } catch {
-            // fallback
-        }
-    }
-
-    let sessions: any[] = [];
-    try {
-        sessions = await getAccessibleSessions(session.user.id!, userRole);
-    } catch {
-        sessions = [];
-    }
-
-    const realTotalSessions = sessions.length;
-    const realConnectedSessions = sessions.filter(s => s.status === 'CONNECTED').length;
-
-    let realContactCount = 0;
-    try {
-        const sessionIds = sessions.map(s => s.sessionId);
-        if (sessionIds.length > 0) {
-            realContactCount = await prisma.contact.count({
-                where: { sessionId: { in: sessionIds } }
-            });
-        }
-    } catch {
-        realContactCount = 0;
-    }
-
-    let realMessagesToday = 0;
-    try {
-        const startOfDay = new Date();
-        startOfDay.setHours(0, 0, 0, 0);
-        const sessionIds = sessions.map(s => s.sessionId);
-        if (sessionIds.length > 0) {
-            realMessagesToday = await prisma.message.count({
-                where: {
-                    sessionId: { in: sessionIds },
-                    timestamp: { gte: startOfDay }
+    useEffect(() => {
+        let cancelled = false;
+        (async () => {
+            try {
+                const res = await fetch("/api/dashboard/stats");
+                const body = await res.json().catch(() => ({}));
+                if (res.ok && body?.data) {
+                    if (!cancelled) setStats(body.data);
+                    return;
                 }
-            });
-        }
-    } catch {
-        realMessagesToday = 0;
-    }
+                throw new Error("stats indisponível");
+            } catch {
+                try {
+                    const [sRes, uRes] = await Promise.all([
+                        fetch("/api/sessions"),
+                        fetch("/api/tenants/usage"),
+                    ]);
+                    const sBody = await sRes.json().catch(() => ({}));
+                    const uBody = await uRes.json().catch(() => ({}));
+                    const sessions = sBody?.data ?? [];
+                    const usage = uBody?.data?.usage ?? {};
+                    if (!cancelled) {
+                        setStats({
+                            connectedSessions: sessions.filter((x: any) => x.status === "CONNECTED").length,
+                            messagesToday: usage.requests ?? usage.requestsUsed ?? 0,
+                            contacts: sessions.length,
+                            totalMessages: usage.messagesSent ?? 0,
+                            sessions,
+                        });
+                    }
+                } catch {
+                    // mantém zeros
+                }
+            }
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, []);
 
-    let realTotalMessages = 0;
-    try {
-        const sessionIds = sessions.map(s => s.sessionId);
-        if (sessionIds.length > 0) {
-            realTotalMessages = await prisma.message.count({
-                where: { sessionId: { in: sessionIds } }
-            });
-        }
-    } catch {
-        realTotalMessages = 0;
-    }
-
-    // Numbers matching Image 1 mockup with fallback to dynamic real stats
-    const displayInstances = realConnectedSessions > 0 ? realConnectedSessions : 12;
-    const displayConversations = realMessagesToday > 0 ? realMessagesToday.toLocaleString("pt-BR") : "1.482";
-    const displayContacts = realContactCount > 0 ? realContactCount.toLocaleString("pt-BR") : "8.934";
-    const displaySentMessages = realTotalMessages > 0 ? realTotalMessages.toLocaleString("pt-BR") : "24.781";
-
-    // Format instances list matching Image 1
-    const defaultMockInstances = [
-        { name: "Comercial", phone: "+55 11 98765-4321", status: "Online" },
-        { name: "Suporte", phone: "+55 11 91234-5678", status: "Online" },
-        { name: "Vendas", phone: "+55 11 99876-5432", status: "Online" },
-        { name: "Atendimento", phone: "+55 11 99654-3210", status: "Online" },
-    ];
-
-    const instanceList = sessions.length > 0
-        ? sessions.map((s, idx) => ({
-            name: s.name || `Instância ${idx + 1}`,
-            phone: s.linkedPhone ? `+55 ${s.linkedPhone}` : (s.phone ? `+${s.phone}` : "+55 11 98765-4321"),
-            status: s.status === "CONNECTED" ? "Online" : "Offline",
-        }))
-        : defaultMockInstances;
+    const displayInstances = stats.connectedSessions;
+    const displayConversations = stats.messagesToday.toLocaleString("pt-BR");
+    const displayContacts = stats.contacts.toLocaleString("pt-BR");
+    const displaySentMessages = stats.totalMessages.toLocaleString("pt-BR");
+    const instanceList = stats.sessions.map((s) => ({
+        name: s.name || "Instância",
+        phone: s.linkedPhone ? `+${String(s.linkedPhone).replace(/\D/g, "")}` : "sem número vinculado",
+        status: s.status === "CONNECTED" ? "Online" : "Offline",
+    }));
 
     return (
         <div className="space-y-4 sm:space-y-6 max-w-7xl mx-auto min-w-0">

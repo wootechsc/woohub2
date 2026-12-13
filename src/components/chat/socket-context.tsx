@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { io, Socket } from "socket.io-client";
+import { socketOptions, socketUrl } from "@/lib/api-base";
 
 type SocketContextValue = {
     getSocket: () => Socket | null;
@@ -22,11 +23,7 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
     const [ready, setReady] = useState(false);
 
     useEffect(() => {
-        const socket = io({
-            path: "/api/socket/io",
-            addTrailingSlash: false,
-            transports: ["websocket", "polling"],
-        });
+        const socket = io(socketUrl(), { ...socketOptions, transports: ["websocket", "polling"] });
 
         socket.on("connect", () => {
             setReady(true);
