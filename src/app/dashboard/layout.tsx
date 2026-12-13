@@ -47,6 +47,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
             const allowed =
                 pathname.startsWith("/dashboard/mega-admin") ||
                 pathname === "/dashboard/plans" ||
+                pathname.startsWith("/dashboard/autohospedar") ||
                 pathname.startsWith("/dashboard/system-monitor");
             if (!allowed) router.replace("/dashboard/mega-admin");
         } else if (userRole === "SUPER_ADMIN" || userRole === "SUPERADMIN") {

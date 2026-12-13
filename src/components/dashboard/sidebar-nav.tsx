@@ -35,6 +35,7 @@ import {
     MessageSquareReply,
     UserCircle,
     Sliders,
+    Server,
 } from "lucide-react";
 import { useSidebar } from "./sidebar-context";
 import {
@@ -114,6 +115,7 @@ export function SidebarNav({ userRole: propUserRole }: SidebarNavProps = {}) {
                 { href: "/dashboard/webhooks", label: "Webhooks & API", icon: Webhook },
                 { href: "/dashboard/sticker", label: "Criador de stickers", icon: Sparkles },
                 { href: "/dashboard/profile", label: "Perfil comercial", icon: UserCircle },
+                { href: "/dashboard/autohospedar", label: "Autohospedar / Gerar stack", icon: Server },
             ],
         },
     ];
@@ -142,6 +144,7 @@ export function SidebarNav({ userRole: propUserRole }: SidebarNavProps = {}) {
         { id: "mega-financeiro", label: "FINANCEIRO", items: [
             { href: "/dashboard/plans", label: "Planos e cobrança", icon: CreditCard },
             { href: "/dashboard/mega-admin/licenses", label: "Licenças", icon: KeyRound },
+            { href: "/dashboard/autohospedar", label: "Autohospedar / Gerar stack", icon: Server },
         ]},
         { id: "mega-sistema", label: "SISTEMA", items: [
             { href: "/dashboard/mega-admin/audit", label: "Auditoria", icon: FileText },
