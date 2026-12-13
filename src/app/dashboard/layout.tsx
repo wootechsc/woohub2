@@ -112,7 +112,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
                                 userName={session?.user?.name ?? null}
                                 userEmail={session?.user?.email ?? null}
                                 version={pkg.version}
-                                userRole={userRole}
+                                userRole={userRole ?? ""}
                             />
                             <div className="flex-1 flex flex-col overflow-hidden min-w-0 relative z-10" suppressHydrationWarning={true}>
                                 <Navbar appName={appName} userRole={userRole ?? ""} />
