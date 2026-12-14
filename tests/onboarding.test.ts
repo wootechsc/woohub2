@@ -24,7 +24,7 @@ describe("onboarding cliente normal x revenda", () => {
         expect(parsed.success).toBe(false);
         if (!parsed.success) {
             expect(parsed.error.issues.map((issue) => issue.path[0])).toEqual(["supabaseUrl", "minioUrl"]);
-            expect(parsed.error.issues[0].message).toContain("infraestrutura e suporte WooTech");
+            expect(parsed.error.issues[0].message).toContain("apenas para revenda");
         }
     });
 
@@ -78,6 +78,6 @@ describe("onboarding cliente normal x revenda", () => {
             supabaseUrl: "nao-e-url",
         });
         expect(parsed.success).toBe(false);
-        if (!parsed.success) expect(parsed.error.issues[0].message).toContain("URL válida do Supabase");
+        if (!parsed.success) expect(parsed.error.issues[0].message).toContain("endereço válido");
     });
 });

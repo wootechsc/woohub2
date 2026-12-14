@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Loader2, Server, ShieldCheck, Cloud } from "lucide-react";
+import { ArrowRight, Check, Loader2, QrCode, Sparkles, Store } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
@@ -11,6 +11,8 @@ import { filterOnboardingPlans } from "@/lib/onboarding";
 
 type Plan = { id: string; code: string; name: string; description?: string | null; priceCents: number; period?: string; maxInstances: number; maxUsers: number; trialDays?: number; commercialMode?: string | null; resellerId?: string | null; sort?: number | null; status?: string };
 type Check = { label: string; configured: boolean; reachable: boolean; status: number | null; message: string };
+
+const money = (cents: number) => (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
 export default function OnboardingPage() {
     const router = useRouter();
@@ -33,14 +35,14 @@ export default function OnboardingPage() {
         fetch(apiUrl(`/api/plans?customerType=${customerType}`), { credentials: "include" })
             .then(async (response) => {
                 const body = await response.json().catch(() => ({}));
-                if (!response.ok) throw new Error(body.message || "Não foi possível carregar os planos");
+                if (!response.ok) throw new Error("Não foi possível carregar os planos. Tente novamente.");
                 return body;
             })
             .then((body) => { if (!cancelled) setPlans(body.data ?? []); })
-            .catch((error) => {
+            .catch(() => {
                 if (cancelled) return;
                 setPlans([]);
-                setPlansError(error instanceof Error ? error.message : "Não foi possível carregar os planos");
+                setPlansError("Não foi possível carregar os planos. Tente novamente.");
             })
             .finally(() => { if (!cancelled) setLoadingPlans(false); });
         return () => { cancelled = true; };
@@ -57,6 +59,7 @@ export default function OnboardingPage() {
         if (value === "DIRECT") {
             setSupabaseUrl("");
             setMinioUrl("");
+            setDomain("");
         }
     }
 
@@ -65,35 +68,57 @@ export default function OnboardingPage() {
         setLoading(true);
         setChecks([]);
         try {
-            const response = await fetch(apiUrl("/api/onboarding"), { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ customerType, planCode, domain, supabaseUrl: customerType === "RESELLER" ? supabaseUrl : "", minioUrl: customerType === "RESELLER" ? minioUrl : "" }) });
-            const body = await response.json();
+            const response = await fetch(apiUrl("/api/onboarding"), { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ customerType, planCode, domain: customerType === "RESELLER" ? domain : "", supabaseUrl: customerType === "RESELLER" ? supabaseUrl : "", minioUrl: customerType === "RESELLER" ? minioUrl : "" }) });
+            const body = await response.json().catch(() => ({}));
             if (body.data?.checks) setChecks(body.data.checks);
-            if (!response.ok) throw new Error(body.message || "Não foi possível concluir o onboarding");
-            toast.success("Conta configurada com sucesso");
-            setTimeout(() => router.push("/dashboard"), 700);
-        } catch (error) { toast.error(error instanceof Error ? error.message : "Erro ao configurar a conta"); }
+            if (!response.ok) throw new Error(response.status === 401 ? "Sua sessão expirou. Entre novamente para continuar." : (body.message || "Não foi possível concluir agora. Tente novamente."));
+            toast.success("Tudo pronto! Agora conecte seu primeiro número.");
+            setTimeout(() => router.push("/dashboard/sessions?new=1"), 500);
+        } catch (error) { toast.error(error instanceof Error ? error.message : "Não foi possível concluir agora. Tente novamente."); }
         finally { setLoading(false); }
     }
 
-    return <main className="min-h-screen bg-slate-50 px-4 py-10 text-slate-900"><div className="mx-auto max-w-4xl">
-        <div className="mb-8"><p className="text-sm font-bold uppercase tracking-widest text-orange-600">Woohub</p><h1 className="mt-2 text-3xl font-bold">Configure sua conta</h1><p className="mt-2 text-slate-600">{customerType === "DIRECT" ? "Escolha seu plano. A infraestrutura e o suporte são WooTech; você não configura banco nem armazenamento." : "Escolha o modelo comercial, seu plano e valide os serviços próprios da sua revenda."}</p></div>
+    const selected = visiblePlans.find((p) => p.code === planCode);
+
+    return <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-900 sm:py-10"><div className="mx-auto max-w-4xl">
+        <div className="mb-8 text-center sm:text-left">
+            <p className="text-sm font-bold uppercase tracking-widest text-orange-600">WooHub</p>
+            <h1 className="mt-2 text-3xl font-bold">Conecte seu WhatsApp em minutos</h1>
+            <p className="mt-2 text-slate-600">Escolha quantos números quer usar, comece o teste grátis e escaneie o QR Code. Sem cartão para testar.</p>
+            <div className="mt-4 flex flex-wrap justify-center gap-2 text-xs font-medium text-slate-600 sm:justify-start">
+                {["Teste grátis", "QR Code em minutos", "API e webhook prontos"].map((item) => <span key={item} className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1.5 ring-1 ring-slate-200"><Check size={14} className="text-emerald-600" />{item}</span>)}
+            </div>
+        </div>
         <form onSubmit={submit} className="space-y-6">
-            <Card><CardHeader><CardTitle>1. Tipo de operação</CardTitle></CardHeader><CardContent className="grid gap-4 md:grid-cols-2">
-                {[{ value: "DIRECT", title: "Cliente normal", text: "Infraestrutura e suporte WooTech. Sem configurar banco nem armazenamento." }, { value: "RESELLER", title: "Cliente revenda", text: "Operação white label com Supabase e MinIO próprios para seus clientes." }].map((item) => <button type="button" key={item.value} onClick={() => selectCustomerType(item.value as "DIRECT" | "RESELLER")} className={`rounded-xl border p-5 text-left transition ${customerType === item.value ? "border-orange-500 bg-orange-50 ring-2 ring-orange-200" : "border-slate-200 bg-white hover:border-orange-300"}`}><div className="flex items-center gap-3"><ShieldCheck className="text-orange-600" size={20} /><strong>{item.title}</strong></div><p className="mt-2 text-sm text-slate-600">{item.text}</p></button>)}
+            <Card><CardHeader><CardTitle>1. Como você quer usar?</CardTitle></CardHeader><CardContent className="grid gap-4 md:grid-cols-2">
+                {[
+                    { value: "DIRECT", icon: Sparkles, title: "Para minha empresa", text: "Conecte seus números e comece a vender e atender pelo WhatsApp." },
+                    { value: "RESELLER", icon: Store, title: "Revender com minha marca", text: "Ofereça instâncias aos seus clientes com sua marca e suas regras." },
+                ].map((item) => <button type="button" key={item.value} onClick={() => selectCustomerType(item.value as "DIRECT" | "RESELLER")} className={`rounded-xl border p-5 text-left transition ${customerType === item.value ? "border-orange-500 bg-orange-50 ring-2 ring-orange-200" : "border-slate-200 bg-white hover:border-orange-300"}`}><div className="flex items-center gap-3"><item.icon className="text-orange-600" size={20} /><strong>{item.title}</strong></div><p className="mt-2 text-sm text-slate-600">{item.text}</p></button>)}
             </CardContent></Card>
-            <Card><CardHeader><CardTitle>2. Plano inicial</CardTitle></CardHeader><CardContent>{loadingPlans ? <p className="text-sm text-slate-500">Carregando planos...</p> : <div className="grid gap-3 md:grid-cols-3">{visiblePlans.map((plan) => <button type="button" key={plan.id} onClick={() => setPlanCode(plan.code)} className={`rounded-xl border p-4 text-left ${planCode === plan.code ? "border-orange-500 bg-orange-50" : "border-slate-200"}`}><strong>{plan.name}</strong><p className="mt-1 text-xs text-slate-500">{plan.maxInstances} instância(s) · {plan.maxUsers} usuário(s)</p><p className="mt-3 font-bold text-orange-600">R$ {(plan.priceCents / 100).toFixed(2).replace(".", ",")}<span className="text-xs font-medium text-slate-500">{plan.period === "YEARLY" ? "/ano" : "/mês"} · teste grátis {plan.trialDays || 7} dias</span></p></button>)}</div>}{!loadingPlans && plansError && <div className="flex flex-wrap items-center gap-3 text-sm text-red-700"><p>{plansError}</p><Button type="button" variant="outline" size="sm" onClick={() => setPlansReload((value) => value + 1)}>Tentar novamente</Button></div>}{!loadingPlans && !plansError && visiblePlans.length === 0 && <p className="text-sm text-slate-600">Nenhum plano disponível para este tipo de operação no momento. Fale com o suporte WooTech.</p>}</CardContent></Card>
-            <Card><CardHeader><CardTitle>{customerType === "DIRECT" ? "3. Operação WooTech" : "3. Domínio e serviços da revenda"}</CardTitle></CardHeader><CardContent className="grid gap-4 md:grid-cols-2">
-                <label className="text-sm font-medium">Domínio da operação<input value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="app.suaempresa.com.br" className="mt-1 h-10 w-full rounded-md border border-slate-200 px-3 text-sm" /></label>
-                {customerType === "DIRECT" ? (
-                    <div className="rounded-lg bg-emerald-50 p-4 text-sm text-emerald-900" data-testid="infraestrutura-wootech"><div className="flex gap-2"><ShieldCheck className="mt-0.5 shrink-0" size={18} /><span><strong>Infraestrutura WooTech.</strong> Banco, armazenamento e suporte ficam com a WooTech. Você só escolhe o plano e começa a operar.</span></div></div>
-                ) : (<>
-                    <label className="text-sm font-medium">URL do Supabase<input value={supabaseUrl} onChange={(e) => setSupabaseUrl(e.target.value)} placeholder="https://seu-projeto.supabase.co" className="mt-1 h-10 w-full rounded-md border border-slate-200 px-3 text-sm" /></label>
-                    <label className="text-sm font-medium">URL do MinIO<input value={minioUrl} onChange={(e) => setMinioUrl(e.target.value)} placeholder="https://storage.suaempresa.com.br" className="mt-1 h-10 w-full rounded-md border border-slate-200 px-3 text-sm" /></label>
-                    <div className="rounded-lg bg-slate-100 p-4 text-xs text-slate-600"><div className="flex gap-2"><Server size={16} /><span>Revenda usa Supabase e MinIO próprios. As URLs serão testadas no servidor Woohub; somente HTTP/HTTPS seguro, sem endereços internos.</span></div></div>
-                </>)}
+
+            <Card><CardHeader><CardTitle>2. Quantos números você precisa?</CardTitle></CardHeader><CardContent>
+                {loadingPlans ? <p className="text-sm text-slate-500">Carregando planos...</p> : <div className="grid gap-3 md:grid-cols-3">{visiblePlans.map((plan) => <button type="button" key={plan.id} onClick={() => setPlanCode(plan.code)} className={`rounded-xl border p-4 text-left ${planCode === plan.code ? "border-orange-500 bg-orange-50 ring-2 ring-orange-100" : "border-slate-200"}`}><strong>{plan.name}</strong><p className="mt-1 text-xs text-slate-500">Até {plan.maxInstances} número(s) · {plan.maxUsers} usuário(s)</p><p className="mt-3 text-xl font-bold text-orange-600">{money(plan.priceCents)}<span className="text-xs font-medium text-slate-500">{plan.period === "YEARLY" ? "/ano" : "/mês"}</span></p><p className="mt-1 text-xs font-medium text-emerald-700">{plan.trialDays || 7} dias grátis para testar</p></button>)}</div>}
+                {!loadingPlans && plansError && <div className="flex flex-wrap items-center gap-3 text-sm text-red-700"><p>{plansError}</p><Button type="button" variant="outline" size="sm" onClick={() => setPlansReload((value) => value + 1)}>Tentar novamente</Button></div>}
+                {!loadingPlans && !plansError && visiblePlans.length === 0 && <p className="text-sm text-slate-600">Estamos preparando os planos para este perfil. Fale com nosso time para começar.</p>}
             </CardContent></Card>
-            {checks.length > 0 && <Card><CardHeader><CardTitle>Resultado da validação</CardTitle></CardHeader><CardContent className="space-y-2">{checks.map((check) => <div key={check.label} className="flex items-center justify-between rounded-lg bg-slate-50 p-3 text-sm"><span className="flex items-center gap-2">{check.label === "Supabase" ? <Cloud size={16} /> : <Server size={16} />} {check.label}</span><span className={check.reachable || !check.configured ? "text-emerald-700" : "text-red-700"}>{check.message}{check.status ? ` (${check.status})` : ""}</span></div>)}</CardContent></Card>}
-            <Button disabled={loading || loadingPlans || !planCode} type="submit" size="lg" className="w-full md:w-auto">{loading ? <><Loader2 className="mr-2 animate-spin" size={18} /> {customerType === "RESELLER" ? "Validando e configurando..." : "Configurando..."}</> : <>Concluir configuração <ArrowRight className="ml-2" size={18} /></>}</Button>
+
+            {customerType === "RESELLER" && <Card><CardHeader><CardTitle>3. Sua operação com sua marca</CardTitle></CardHeader><CardContent className="grid gap-4 md:grid-cols-2">
+                <label className="text-sm font-medium">Endereço da sua operação<input value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="app.suaempresa.com.br" className="mt-1 h-10 w-full rounded-md border border-slate-200 px-3 text-sm" /></label>
+                <label className="text-sm font-medium">Conexão de dados dos seus clientes<input value={supabaseUrl} onChange={(e) => setSupabaseUrl(e.target.value)} placeholder="https://dados.suaempresa.com.br" className="mt-1 h-10 w-full rounded-md border border-slate-200 px-3 text-sm" /></label>
+                <label className="text-sm font-medium">Conexão de arquivos dos seus clientes<input value={minioUrl} onChange={(e) => setMinioUrl(e.target.value)} placeholder="https://arquivos.suaempresa.com.br" className="mt-1 h-10 w-full rounded-md border border-slate-200 px-3 text-sm" /></label>
+                <p className="self-end text-xs text-slate-500">Validamos as conexões antes de liberar sua operação.</p>
+            </CardContent></Card>}
+
+            {checks.length > 0 && <Card><CardHeader><CardTitle>Validação das conexões</CardTitle></CardHeader><CardContent className="space-y-2">{checks.map((check) => <div key={check.label} className="flex items-center justify-between rounded-lg bg-slate-50 p-3 text-sm"><span>{check.label}</span><span className={check.reachable || !check.configured ? "text-emerald-700" : "text-red-700"}>{check.message}</span></div>)}</CardContent></Card>}
+
+            <div className="rounded-2xl bg-slate-900 p-5 text-white sm:flex sm:items-center sm:justify-between sm:gap-6">
+                <div>
+                    <p className="flex items-center gap-2 font-bold"><QrCode size={18} className="text-orange-400" /> Próximo passo: conectar seu número</p>
+                    <p className="mt-1 text-sm text-slate-300">{selected ? `${selected.name}: até ${selected.maxInstances} número(s), ${selected.trialDays || 7} dias grátis. Depois, ${money(selected.priceCents)}${selected.period === "YEARLY" ? "/ano" : "/mês"}.` : "Escolha um plano para continuar."}</p>
+                </div>
+                <Button disabled={loading || loadingPlans || !planCode} type="submit" size="lg" className="mt-4 w-full bg-orange-600 hover:bg-orange-500 sm:mt-0 sm:w-auto">{loading ? <><Loader2 className="mr-2 animate-spin" size={18} /> Preparando...</> : <>Começar teste grátis <ArrowRight className="ml-2" size={18} /></>}</Button>
+            </div>
         </form>
     </div></main>;
 }

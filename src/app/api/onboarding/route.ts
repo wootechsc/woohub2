@@ -26,7 +26,7 @@ async function checkEndpoint(rawUrl: string | undefined, label: string) {
 
 export async function GET(request: NextRequest) {
     const user = await getAuthenticatedUser(request);
-    if (!user?.tenantId) return NextResponse.json({ status: false, message: "Não autenticado" }, { status: 401 });
+    if (!user?.tenantId) return NextResponse.json({ status: false, message: "Entre na sua conta para continuar" }, { status: 401 });
     const tenant = await prisma.tenant.findUnique({
         where: { id: user.tenantId },
         select: { id: true, name: true, features: true, resellerId: true, subscriptions: { include: { plan: true }, take: 1 } },
@@ -37,7 +37,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
     try {
     const user = await getAuthenticatedUser(request);
-    if (!user?.tenantId || !user.id) return NextResponse.json({ status: false, message: "Não autenticado" }, { status: 401 });
+    if (!user?.tenantId || !user.id) return NextResponse.json({ status: false, message: "Entre na sua conta para continuar" }, { status: 401 });
 
     const parsed = onboardingSchema.safeParse(await request.json().catch(() => ({})));
     if (!parsed.success) return NextResponse.json({ status: false, code: "ONBOARDING_INVALID", message: parsed.error.issues[0]?.message || "Revise os dados do onboarding", errors: parsed.error.flatten() }, { status: 400 });
@@ -45,11 +45,11 @@ export async function POST(request: NextRequest) {
     const { customerType, planCode, domain, supabaseUrl, minioUrl } = parsed.data;
     const isReseller = customerType === "RESELLER";
     const [supabase, minio] = isReseller ? await Promise.all([
-        checkEndpoint(supabaseUrl, "Supabase"),
-        checkEndpoint(minioUrl, "MinIO"),
+        checkEndpoint(supabaseUrl, "Dados dos clientes"),
+        checkEndpoint(minioUrl, "Arquivos dos clientes"),
     ]) : [
-        { label: "Supabase", configured: false, reachable: false, status: null, message: "Infraestrutura WooTech" },
-        { label: "MinIO", configured: false, reachable: false, status: null, message: "Infraestrutura WooTech" },
+        { label: "Dados dos clientes", configured: false, reachable: false, status: null, message: "Pronto" },
+        { label: "Arquivos dos clientes", configured: false, reachable: false, status: null, message: "Pronto" },
     ];
     const connectionErrors = [supabase, minio].filter((item) => item.configured && !item.reachable);
     if (connectionErrors.length) {
@@ -91,7 +91,7 @@ export async function POST(request: NextRequest) {
 
     invalidateQuotaCache(user.tenantId);
     await audit({ tenantId: user.tenantId, actorUserId: user.id, actorLabel: user.email || "usuário", action: "onboarding.completed", resource: "tenant", resourceId: user.tenantId, metadata: { customerType, planCode, infrastructure: onboardingInfrastructure(customerType), supabaseValidated: supabase.reachable, minioValidated: minio.reachable } });
-    return NextResponse.json({ status: true, message: "Onboarding concluído", data: { plan: plan.code, customerType, resellerId: result.resellerId, checks: isReseller ? [supabase, minio] : [], infrastructure: onboardingInfrastructure(customerType), stack: { ready: true, domain: domain || null, nextStep: isReseller ? "Gere a stack no painel e use as conexões validadas." : "Infraestrutura WooTech pronta. Crie sua primeira instância e escaneie o QR Code." } } }, { status: 201 });
+    return NextResponse.json({ status: true, message: "Tudo pronto para conectar seu número", data: { plan: plan.code, customerType, resellerId: result.resellerId, checks: isReseller ? [supabase, minio] : [], infrastructure: onboardingInfrastructure(customerType), stack: { ready: true, domain: domain || null, nextStep: isReseller ? "Sua operação está pronta. Crie a primeira instância para seu cliente." : "Crie sua primeira instância e escaneie o QR Code." } } }, { status: 201 });
     } catch (error) {
         if (error instanceof CommercialRuleError) return NextResponse.json({ status: false, code: error.code, message: error.message }, { status: error.status });
         throw error;

@@ -4,11 +4,11 @@ export const onboardingSchema = z.object({
     customerType: z.enum(["DIRECT", "RESELLER"]),
     planCode: z.string().trim().min(1).max(64),
     domain: z.string().trim().max(253).optional().or(z.literal("")),
-    supabaseUrl: z.string().trim().url("Informe uma URL válida do Supabase").optional().or(z.literal("")),
-    minioUrl: z.string().trim().url("Informe uma URL válida do MinIO").optional().or(z.literal("")),
+    supabaseUrl: z.string().trim().url("Informe um endereço válido para os dados dos seus clientes").optional().or(z.literal("")),
+    minioUrl: z.string().trim().url("Informe um endereço válido para os arquivos dos seus clientes").optional().or(z.literal("")),
 }).superRefine((data, ctx) => {
     if (data.customerType !== "DIRECT") return;
-    const message = "Cliente normal usa infraestrutura e suporte WooTech; Supabase e MinIO são exclusivos para revenda";
+    const message = "Este campo é apenas para revenda com marca própria";
     if (data.supabaseUrl) ctx.addIssue({ code: "custom", path: ["supabaseUrl"], message });
     if (data.minioUrl) ctx.addIssue({ code: "custom", path: ["minioUrl"], message });
 });

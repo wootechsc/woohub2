@@ -39,13 +39,15 @@ const planSchema = z.object({
 
 // GET: plan catalog
 export async function GET(request: NextRequest) {
-    const user = await getAuthenticatedUser(request);
-    if (!user) {
-        return NextResponse.json({ status: false, message: "Unauthorized", error: "Unauthorized" }, { status: 401 });
-    }
-
     try {
-        const includeArchived = isAdmin(user.role) && request.nextUrl.searchParams.get("all") === "1";
+        // Catálogo comercial é público: preço e limite de instâncias aparecem
+        // antes do cadastro, sem depender da sessão do navegador.
+        const wantsAll = request.nextUrl.searchParams.get("all") === "1";
+        const user = wantsAll ? await getAuthenticatedUser(request) : null;
+        if (wantsAll && (!user || !isAdmin(user.role))) {
+            return NextResponse.json({ status: false, message: "Entre com uma conta administradora para ver todos os planos" }, { status: 401 });
+        }
+        const includeArchived = wantsAll;
         const customerType = request.nextUrl.searchParams.get("customerType");
         const plans = await prisma.plan.findMany({
             where: includeArchived ? {} : { status: "ACTIVE" },
@@ -54,10 +56,17 @@ export async function GET(request: NextRequest) {
         const data = customerType === "DIRECT" || customerType === "RESELLER"
             ? filterOnboardingPlans(plans, customerType)
             : plans;
-        return NextResponse.json({ status: true, message: "Plans fetched", data });
+        const publicData = includeArchived ? data : data.map((plan: any) => ({
+            id: plan.id, code: plan.code, name: plan.name, description: plan.description,
+            priceCents: plan.priceCents, currency: plan.currency, period: plan.period,
+            maxInstances: plan.maxInstances, maxUsers: plan.maxUsers,
+            trialDays: plan.trialDays, commercialMode: plan.commercialMode,
+            resellerId: null, sort: plan.sort, status: plan.status,
+        }));
+        return NextResponse.json({ status: true, message: "Planos carregados", data: publicData });
     } catch (error) {
         console.error("List plans error:", error);
-        return NextResponse.json({ status: false, message: "Failed to fetch plans", error: "Failed to fetch plans" }, { status: 500 });
+        return NextResponse.json({ status: false, message: "Não foi possível carregar os planos", error: "Não foi possível carregar os planos" }, { status: 500 });
     }
 }
 

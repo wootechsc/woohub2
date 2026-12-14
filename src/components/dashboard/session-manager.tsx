@@ -6,7 +6,7 @@ import { socketOptions, socketUrl } from "@/lib/api-base";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { toast } from "sonner";
 import { Label } from '@/components/ui/label';
 import {
@@ -63,8 +63,10 @@ export function SessionManager({ user }: { user: any }) {
     const [createdSessionId, setCreatedSessionId] = useState<string | null>(null);
 
     const router = useRouter();
+    const searchParams = useSearchParams();
 
     useEffect(() => {
+        if (searchParams.get("new") === "1") setIsCreateOpen(true);
         fetchSessions();
         fetchQuota();
 

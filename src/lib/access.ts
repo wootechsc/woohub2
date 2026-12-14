@@ -394,7 +394,7 @@ async function authenticateSession(pathname: string, method: string): Promise<Au
     const userId = session?.user?.id;
     const userEmail = session?.user?.email;
     if (!userId && !userEmail) {
-        return { ok: false, status: 401, code: "missing_credentials", message: "Authentication required" };
+        return { ok: false, status: 401, code: "missing_credentials", message: "Entre na sua conta para continuar" };
     }
 
     const user = await prisma.user.findFirst({
@@ -407,7 +407,7 @@ async function authenticateSession(pathname: string, method: string): Promise<Au
         select: { id: true, email: true, name: true, role: true },
     });
     if (!user) {
-        return { ok: false, status: 401, code: "missing_credentials", message: "Authentication required" };
+        return { ok: false, status: 401, code: "missing_credentials", message: "Entre na sua conta para continuar" };
     }
 
     const isMegaAdmin = user.role === "MEGA_ADMIN";
