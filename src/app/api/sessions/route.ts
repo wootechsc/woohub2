@@ -11,15 +11,15 @@ export async function GET(request: NextRequest) {
     try {
         const user = await getAuthenticatedUser(request);
         if (!user) {
-            return NextResponse.json({ status: false, message: "Unauthorized", error: "Unauthorized" }, { status: 401 });
+            return NextResponse.json({ status: false, message: "Entre na sua conta para continuar.", error: "Entre na sua conta para continuar." }, { status: 401 });
         }
 
         // Get sessions based on user role
         const sessions = await getAccessibleSessions(user.id, user.role);
-        return NextResponse.json({ status: true, message: "Sessions retrieved successfully", data: sessions });
+        return NextResponse.json({ status: true, message: "Instâncias carregadas.", data: sessions });
     } catch (error) {
         console.error("Get sessions error:", error);
-        return NextResponse.json({ status: false, message: "Failed to fetch sessions", error: "Failed to fetch sessions" }, { status: 500 });
+        return NextResponse.json({ status: false, message: "Não foi possível carregar as instâncias.", error: "Não foi possível carregar as instâncias." }, { status: 500 });
     }
 }
 
@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
     try {
         const user = await getAuthenticatedUser(request);
         if (!user) {
-            return NextResponse.json({ status: false, message: "Unauthorized", error: "Unauthorized" }, { status: 401 });
+            return NextResponse.json({ status: false, message: "Entre na sua conta para continuar.", error: "Entre na sua conta para continuar." }, { status: 401 });
         }
 
         if (user.tenantRole === "USER" || !user.permissions.has("instances:write")) {
@@ -39,16 +39,18 @@ export async function POST(request: NextRequest) {
         const { name, sessionId } = body;
 
         if (!name) {
-            return NextResponse.json({ status: false, message: "Session name is required", error: "Session name is required" }, { status: 400 });
+            return NextResponse.json({ status: false, message: "Informe um nome para a instância.", error: "Informe um nome para a instância." }, { status: 400 });
         }
 
         // Create session for the authenticated user
         const session = await waManager.createSession(user.id, name, sessionId);
-        return NextResponse.json({ status: true, message: "Session created successfully", data: session });
+        // Fluxo comercial: criar já prepara o QR Code, sem etapa extra.
+        void waManager.startSession(session.sessionId).catch((error) => console.error("Start new session error:", error));
+        return NextResponse.json({ status: true, message: "Instância criada. Escaneie o QR Code para conectar.", data: session });
     } catch (error) {
         const quotaError = quotaErrorResponse(error);
         if (quotaError) return quotaError;
         console.error("Create session error:", error);
-        return NextResponse.json({ status: false, message: "Failed to create session", error: "Failed to create session" }, { status: 500 });
+        return NextResponse.json({ status: false, message: "Não foi possível criar a instância.", error: "Não foi possível criar a instância." }, { status: 500 });
     }
 }

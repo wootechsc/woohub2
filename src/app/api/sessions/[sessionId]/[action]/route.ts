@@ -13,7 +13,7 @@ export async function POST(
     try {
         const user = await getAuthenticatedUser(request);
         if (!user) {
-            return NextResponse.json({ status: false, message: "Unauthorized", error: "Unauthorized" }, { status: 401 });
+            return NextResponse.json({ status: false, message: "Entre na sua conta para continuar.", error: "Entre na sua conta para continuar." }, { status: 401 });
         }
 
         const resolvedParams = await params;
@@ -23,13 +23,13 @@ export async function POST(
         // Verify access
         const canAccess = await canAccessSession(user.id, user.role, sessionId);
         if (!canAccess) {
-            return NextResponse.json({ status: false, message: "Forbidden - Cannot access this session", error: "Forbidden - Cannot access this session" }, { status: 403 });
+            return NextResponse.json({ status: false, message: "Você não tem acesso a esta instância.", error: "Você não tem acesso a esta instância." }, { status: 403 });
         }
 
         // Validate Action
         const validActions = ["start", "stop", "restart", "logout", "pair", "qr"];
         if (!validActions.includes(action)) {
-            return NextResponse.json({ status: false, message: "Invalid action", error: "Invalid action" }, { status: 400 });
+            return NextResponse.json({ status: false, message: "Ação inválida.", error: "Ação inválida." }, { status: 400 });
         }
 
         const body = await request.json().catch(() => ({}));
@@ -39,7 +39,7 @@ export async function POST(
             select: { linkedPhone: true }
         });
         if (!sessionRow) {
-            return NextResponse.json({ status: false, message: "Session not found", error: "Session not found" }, { status: 404 });
+            return NextResponse.json({ status: false, message: "Instância não encontrada.", error: "Instância não encontrada." }, { status: 404 });
         }
 
         const registeredPhone = normalizePhone(sessionRow.linkedPhone) || null;
@@ -70,10 +70,10 @@ export async function POST(
             case "pair":
                 const { phoneNumber } = body;
                 if (!phoneNumber) {
-                    return NextResponse.json({ status: false, message: "Phone number required for pairing" }, { status: 400 });
+                    return NextResponse.json({ status: false, message: "Informe o número para vincular." }, { status: 400 });
                 }
                 const pairingCode = await waManager.requestPairingCode(sessionId, phoneNumber);
-                return NextResponse.json({ status: true, message: "Pairing code generated", data: { pairingCode } });
+                return NextResponse.json({ status: true, message: "Código de vinculação gerado.", data: { pairingCode } });
 
             case "start":
                 await waManager.startSession(sessionId);
@@ -104,11 +104,11 @@ export async function POST(
         }
 
         const messages: Record<string, string> = {
-            start: "Session started successfully",
-            stop: "Session stopped successfully",
-            restart: "Session restarted successfully",
-            qr: "Generating a new QR code",
-            logout: "Session disconnected successfully",
+            start: "Instância iniciada.",
+            stop: "Instância parada.",
+            restart: "Instância reiniciada.",
+            qr: "Gerando um novo QR Code.",
+            logout: "Instância desconectada.",
         };
         return NextResponse.json({ status: true, message: messages[action] || `Session ${action}ed successfully` });
 
