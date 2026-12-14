@@ -52,15 +52,16 @@ describe("limite de instâncias por licença", () => {
       valid: true, data: { limits: { maxInstances: 3 } },
     }), { status: 200 });
     const max = await resolveLicenseMaxInstances(fakeFetch as any,
-      { LICENSE_KEY: "WOHUB-X", LICENSE_MAX_INSTANCES: "999" } as any);
+      { LICENSE_KEY: "WOHUB-X", LICENSE_MAX_INSTANCES: "999", DEPLOYMENT_MODE: "WHITE_LABEL" } as any);
     expect(max).toBe(3);
   });
   it("licença inválida bloqueia criação; sem LICENSE_KEY é SaaS", async () => {
     __resetLicenseLimitCache();
     const fakeFetch = async () => new Response(JSON.stringify({ valid: false }), { status: 403 });
-    await expect(resolveLicenseMaxInstances(fakeFetch as any, { LICENSE_KEY: "WOHUB-X" } as any))
+    await expect(resolveLicenseMaxInstances(fakeFetch as any, { LICENSE_KEY: "WOHUB-X", DEPLOYMENT_MODE: "WHITE_LABEL" } as any))
       .rejects.toThrow(/Licença autohospedada inválida/);
     expect(await resolveLicenseMaxInstances(fakeFetch as any, {} as any)).toBeNull();
+    expect(await resolveLicenseMaxInstances(fakeFetch as any, { LICENSE_KEY: "WOHUB-X", DEPLOYMENT_MODE: "CENTRAL" } as any)).toBeNull();
   });
 });
 

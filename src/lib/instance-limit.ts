@@ -36,7 +36,7 @@ export class LicenseLimitError extends Error {
   }
 }
 
-/** null = não é autohospedado (sem LICENSE_KEY): vale a quota SaaS do plano. */
+/** null = SaaS central: vale a quota do plano de cada cliente, nunca um teto global. */
 export async function resolveLicenseMaxInstances(
   fetchImpl: typeof fetch = fetch,
   env: NodeJS.ProcessEnv = process.env,
@@ -44,6 +44,9 @@ export async function resolveLicenseMaxInstances(
 ): Promise<number | null> {
   const key = env.LICENSE_KEY?.trim();
   if (!key) return null;
+  // A central WooTech também tem LICENSE_KEY para o gate de boot, mas vende
+  // instâncias por plano/tenant. O teto global só vale na instalação do cliente.
+  if ((env.DEPLOYMENT_MODE || "CENTRAL").toUpperCase() === "CENTRAL") return null;
   if (cache && now - cache.fetchedAt < FRESH_MS) return cache.max;
   const server = (env.LICENSE_SERVER_URL || "https://api.wootech.com.br").replace(/\/$/, "");
   try {

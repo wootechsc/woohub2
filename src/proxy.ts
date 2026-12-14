@@ -29,6 +29,7 @@ const PUBLIC_API_PREFIXES = ["/api/auth", "/api/docs", "/api/payments/webhook", 
 // without credentials so external tooling can read it. The health endpoint only
 // reports process/database liveness for orchestrator probes.
 const PUBLIC_API_EXACT = ["/api/v1/openapi.json", "/api/system/health"];
+// Catálogo comercial: preço/limite aparecem antes do cadastro (GET somente).
 const CENTRAL_ONLY_PREFIXES = ["/api/mega-admin", "/api/super-admin", "/api/license/portainer-stack", "/api/license/portainer-template"];
 
 const RATE_LIMIT_PER_MINUTE = Math.max(1, parseInt(process.env.RATE_LIMIT_PER_MINUTE || "120", 10));
@@ -89,7 +90,7 @@ function limitResponse(
     remaining: number,
     resetAt: number,
     retryAfterSec: number,
-    message = "Rate limit exceeded"
+    message = "Muitas tentativas. Aguarde um instante e tente novamente."
 ): NextResponse {
     const headers = new Headers({
         "Content-Type": "application/json",
@@ -124,7 +125,7 @@ function protectCredentialEndpoint(request: NextRequest, pathname: string): Next
     if (result.allowed) return null;
 
     logger.warn("Proxy", `Rate limit hit for ${label} from ${ip}`);
-    return limitResponse(pathname, result.limit, result.remaining, result.resetAt, result.retryAfterSec, "Too many attempts");
+    return limitResponse(pathname, result.limit, result.remaining, result.resetAt, result.retryAfterSec, "Muitas tentativas. Aguarde um instante e tente novamente.");
 }
 
 export async function proxy(request: NextRequest) {
@@ -144,7 +145,8 @@ export async function proxy(request: NextRequest) {
 
         const isPublic =
             PUBLIC_API_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`)) ||
-            PUBLIC_API_EXACT.includes(pathname);
+            PUBLIC_API_EXACT.includes(pathname) ||
+            (pathname === "/api/plans" && request.method === "GET" && request.nextUrl.searchParams.get("all") !== "1");
         if (isPublic) {
             // Public routes skip authentication but are still rate-limited per IP
             // (protects /api/license/* brute-force and auth endpoints).
