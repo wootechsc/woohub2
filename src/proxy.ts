@@ -152,10 +152,14 @@ async function protectCredentialEndpoint(request: NextRequest, pathname: string)
 
     const email = await emailFromBody(request);
     if (email) {
-        const byEmail = consumeRateLimit(`signin:${ip}:${email}`, LOGIN_EMAIL_RATE_LIMIT_PER_15MIN, 15 * 60 * 1000);
-        if (!byEmail.allowed) {
-            logger.warn("Proxy", `Rate limit hit for signin (IP+e-mail) from ${ip}`);
-            return limitResponse(pathname, byEmail.limit, byEmail.remaining, byEmail.resetAt, byEmail.retryAfterSec, "Muitas tentativas de acesso para este e-mail. Aguarde alguns minutos e tente novamente.");
+        // IP+e-mail e também só e-mail: atrás de proxy/CDN o IP visto pode
+        // rotacionar, e a conta precisa do freio mesmo assim.
+        for (const key of [`signin:${ip}:${email}`, `signin-email:${email}`]) {
+            const byEmail = consumeRateLimit(key, LOGIN_EMAIL_RATE_LIMIT_PER_15MIN, 15 * 60 * 1000);
+            if (!byEmail.allowed) {
+                logger.warn("Proxy", `Rate limit hit for signin (IP+e-mail) from ${ip}`);
+                return limitResponse(pathname, byEmail.limit, byEmail.remaining, byEmail.resetAt, byEmail.retryAfterSec, "Muitas tentativas de acesso para este e-mail. Aguarde alguns minutos e tente novamente.");
+            }
         }
     }
     return null;
