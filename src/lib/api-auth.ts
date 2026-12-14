@@ -105,6 +105,9 @@ export function isMegaAdmin(userRole: string): boolean {
 
 export function can(user: AuthenticatedUser | null, permission: Permission): boolean {
     if (!user) return false;
+    // Mega Admin: todas as funções liberadas (decisão Paulo 2026-12-14),
+    // inclusive criar chaves de API/MCP — nunca Forbidden por permissão.
+    if (user.context.isMegaAdmin || user.isMegaAdmin) return true;
     if (user.permissions.has(permission)) return true;
     return user.context.isSuperAdmin && permission !== "platform:admin";
 }
