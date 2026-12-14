@@ -67,6 +67,7 @@ const megaAdminMobileGroups: NavGroup[] = [
             { href: "/dashboard/mega-admin/domains", label: "Domínios", icon: Link2 },
             { href: "/dashboard/system-monitor", label: "Saúde da API", icon: Activity },
             { href: "/dashboard/mega-admin/audit", label: "Auditoria", icon: ScrollText },
+            { href: "/dashboard/account", label: "Minha conta e senha", icon: UserCircle },
         ],
     },
 ];
@@ -83,6 +84,7 @@ const superAdminMobileGroups: NavGroup[] = [
             { href: "/dashboard/super-admin/branding", label: "Minha marca", icon: Settings },
             { href: "/dashboard/super-admin/domain", label: "Meu domínio", icon: Link2 },
             { href: "/dashboard/super-admin/my-subscription", label: "Minha assinatura", icon: Tag },
+            { href: "/dashboard/account", label: "Minha conta e senha", icon: UserCircle },
         ],
     },
 ];

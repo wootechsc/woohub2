@@ -29,6 +29,8 @@ export default function AccountPage() {
     const [email, setEmail] = useState("");
     const [currentPw, setCurrentPw] = useState("");
     const [newPw, setNewPw] = useState("");
+    const [confirmPw, setConfirmPw] = useState("");
+    const role = (session?.user as { role?: string } | undefined)?.role;
 
     // MFA state
     const [mfaEnabled, setMfaEnabled] = useState(false);
@@ -105,8 +107,16 @@ export default function AccountPage() {
     }
 
     async function handleChangePassword() {
-        if (!currentPw || !newPw) {
+        if (!currentPw || !newPw || !confirmPw) {
             toast.error("Preencha todos os campos de senha");
+            return;
+        }
+        if (newPw !== confirmPw) {
+            toast.error("A confirmação não coincide com a nova senha");
+            return;
+        }
+        if (newPw === currentPw) {
+            toast.error("A nova senha deve ser diferente da senha atual");
             return;
         }
         if (newPw.length < 8) {
@@ -126,9 +136,10 @@ export default function AccountPage() {
             });
             const data = await res.json();
             if (res.ok && data.status) {
-                toast.success("Senha alterada com sucesso");
+                toast.success("Senha alterada com sucesso. Use a nova senha no próximo login.");
                 setCurrentPw("");
                 setNewPw("");
+                setConfirmPw("");
             } else {
                 toast.error(data.message || "Não foi possível alterar a senha");
             }
@@ -214,7 +225,8 @@ export default function AccountPage() {
             <div>
                 <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">Minha conta</h2>
                 <p className="text-sm text-slate-500 mt-1">
-                    Gerencie suas informações de acesso e senha.
+                    Gerencie suas informações de acesso e senha{role === "MEGA_ADMIN" ? " do Mega Admin" : ""}.
+                    {profile.email ? <> Conta conectada: <strong>{profile.email}</strong>.</> : null}
                 </p>
             </div>
 
@@ -246,16 +258,20 @@ export default function AccountPage() {
                     <CardTitle className="flex items-center gap-2 text-base">
                         <Lock className="h-4 w-4 text-primary" /> Alterar senha
                     </CardTitle>
-                    <CardDescription>Escolha uma senha forte com pelo menos 8 caracteres.</CardDescription>
+                    <CardDescription>Confirme a senha atual e escolha uma nova com pelo menos 8 caracteres, maiúscula, minúscula e número.</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
                     <div className="space-y-2">
                         <Label htmlFor="current-password">Senha atual</Label>
-                        <Input id="current-password" type="password" value={currentPw} onChange={(e) => setCurrentPw(e.target.value)} />
+                        <Input id="current-password" type="password" autoComplete="current-password" value={currentPw} onChange={(e) => setCurrentPw(e.target.value)} />
                     </div>
                     <div className="space-y-2">
                         <Label htmlFor="new-password">Nova senha</Label>
-                        <Input id="new-password" type="password" value={newPw} onChange={(e) => setNewPw(e.target.value)} />
+                        <Input id="new-password" type="password" autoComplete="new-password" value={newPw} onChange={(e) => setNewPw(e.target.value)} />
+                    </div>
+                    <div className="space-y-2">
+                        <Label htmlFor="confirm-password">Confirmar nova senha</Label>
+                        <Input id="confirm-password" type="password" autoComplete="new-password" value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} />
                     </div>
                     <Button onClick={handleChangePassword} disabled={changingPw} className="gap-2">
                         {changingPw && <Loader2 className="h-4 w-4 animate-spin" />}

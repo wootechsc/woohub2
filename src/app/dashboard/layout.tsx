@@ -46,12 +46,15 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
         if (userRole === "MEGA_ADMIN" && !supportMode) {
             const allowed =
                 pathname.startsWith("/dashboard/mega-admin") ||
+                pathname === "/dashboard/account" ||
                 pathname === "/dashboard/plans" ||
                 pathname.startsWith("/dashboard/autohospedar") ||
                 pathname.startsWith("/dashboard/system-monitor");
             if (!allowed) router.replace("/dashboard/mega-admin");
         } else if (userRole === "SUPER_ADMIN" || userRole === "SUPERADMIN") {
-            if (!pathname.startsWith("/dashboard/super-admin")) router.replace("/dashboard/super-admin");
+            if (!pathname.startsWith("/dashboard/super-admin") && pathname !== "/dashboard/account") {
+                router.replace("/dashboard/super-admin");
+            }
         } else if (userRole !== "MEGA_ADMIN") {
             if (pathname.startsWith("/dashboard/mega-admin") || pathname.startsWith("/dashboard/super-admin")) {
                 router.replace("/dashboard");

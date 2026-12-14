@@ -5,6 +5,7 @@ import { getAuthenticatedUser } from "@/lib/api-auth";
 import bcrypt from "bcryptjs";
 import { audit } from "@/lib/audit";
 import { passwordSchema } from "@/lib/security/password";
+import { consumeRateLimit } from "@/lib/security/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -88,11 +89,22 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ status: false, message: "Unauthorized", error: "Unauthorized" }, { status: 401 });
     }
 
+    const limit = consumeRateLimit(`password-change:${user.id}`, 5, 15 * 60 * 1000);
+    if (!limit.allowed) {
+        return NextResponse.json(
+            { status: false, message: "Muitas tentativas. Aguarde alguns minutos e tente novamente.", error: "Rate limit" },
+            { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } },
+        );
+    }
+
     try {
         const body = await request.json().catch(() => ({}));
         const parsed = changePasswordSchema.safeParse(body);
         if (!parsed.success) {
-            return NextResponse.json({ status: false, message: "Invalid payload", error: parsed.error.flatten() }, { status: 400 });
+            return NextResponse.json({ status: false, message: "A nova senha deve ter no mínimo 8 caracteres, com maiúscula, minúscula e número.", error: "Invalid payload" }, { status: 400 });
+        }
+        if (parsed.data.currentPassword === parsed.data.newPassword) {
+            return NextResponse.json({ status: false, message: "A nova senha deve ser diferente da senha atual.", error: "Same password" }, { status: 400 });
         }
 
         const record = await prisma.user.findUnique({ where: { id: user.id }, select: { password: true } });
@@ -102,7 +114,7 @@ export async function POST(request: NextRequest) {
 
         const valid = await bcrypt.compare(parsed.data.currentPassword, record.password);
         if (!valid) {
-            return NextResponse.json({ status: false, message: "Current password is incorrect", error: "Invalid password" }, { status: 400 });
+            return NextResponse.json({ status: false, message: "Senha atual incorreta.", error: "Invalid password" }, { status: 400 });
         }
 
         const hashed = await bcrypt.hash(parsed.data.newPassword, 10);
@@ -118,7 +130,7 @@ export async function POST(request: NextRequest) {
             resourceId: user.id,
         });
 
-        return NextResponse.json({ status: true, message: "Password changed successfully" });
+        return NextResponse.json({ status: true, message: "Senha alterada com sucesso" });
     } catch (error) {
         console.error("Change password error:", error);
         return NextResponse.json({ status: false, message: "Failed to change password", error: "Failed to change password" }, { status: 500 });

@@ -149,6 +149,7 @@ export function SidebarNav({ userRole: propUserRole }: SidebarNavProps = {}) {
         { id: "mega-sistema", label: "SISTEMA", items: [
             { href: "/dashboard/mega-admin/audit", label: "Auditoria", icon: FileText },
             { href: "/dashboard/mega-admin/settings", label: "Configurações da plataforma", icon: Sliders },
+            { href: "/dashboard/account", label: "Minha conta e senha", icon: UserCircle },
         ]},
     ];
 
@@ -161,6 +162,7 @@ export function SidebarNav({ userRole: propUserRole }: SidebarNavProps = {}) {
             { href: `/dashboard/super-admin/clients${supportQuery}`, label: "Meus clientes", icon: Users },
             { href: `/dashboard/super-admin/plans${supportQuery}`, label: "Planos de revenda", icon: Package },
             { href: `/dashboard/super-admin/branding${supportQuery}`, label: "Minha marca", icon: Palette },
+            { href: "/dashboard/account", label: "Minha conta e senha", icon: UserCircle },
         ],
     };
 
