@@ -128,7 +128,11 @@ export async function isTrialExpiredBlocked(tenantId: string): Promise<boolean> 
             sub.currentPeriodEnd.getTime() > Date.now(),
     );
     const blocked = trialState(trial, hasActiveSubscription) === "expired";
-    gateCache.set(tenantId, { blocked, expiresAt: Date.now() + GATE_CACHE_MS });
+    // Só cacheia "liberado": proxy e rotas são bundles separados, então a
+    // invalidação do onboarding não alcança este cache — quem está bloqueado
+    // precisa liberar na primeira requisição após selecionar o plano.
+    if (!blocked) gateCache.set(tenantId, { blocked, expiresAt: Date.now() + GATE_CACHE_MS });
+    else gateCache.delete(tenantId);
     return blocked;
 }
 
