@@ -24,7 +24,7 @@ import { logger } from "@/lib/logger";
 // License routes (/api/license/*) are verified via the license key itself.
 // Public routes are still rate-limited per IP (see below) — they are public,
 // not unlimited.
-const PUBLIC_API_PREFIXES = ["/api/auth", "/api/docs", "/api/payments/webhook", "/api/license"];
+const PUBLIC_API_PREFIXES = ["/api/auth", "/api/docs", "/api/payments/webhook", "/api/license", "/api/self-host/download"]; // download: token de uso único é a credencial
 // The OpenAPI document is a static contract (no tenant data) and must be fetchable
 // without credentials so external tooling can read it. The health endpoint only
 // reports process/database liveness for orchestrator probes.

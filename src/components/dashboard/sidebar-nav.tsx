@@ -97,6 +97,7 @@ export function SidebarNav({ userRole: propUserRole }: SidebarNavProps = {}) {
             items: [
                 { href: "/dashboard", label: "Início", icon: Home },
                 { href: "/dashboard/sessions", label: "Instâncias", icon: QrCode },
+                { href: "/dashboard/autohospedar", label: "Autohospedar / Gerar stack", icon: Server },
                 { href: "/dashboard/chat", label: "Conversas", icon: MessageSquare },
                 { href: "/dashboard/broadcast", label: "Campanhas", icon: Send },
                 { href: "/dashboard/contacts", label: "Contatos", icon: Contact },
@@ -115,7 +116,6 @@ export function SidebarNav({ userRole: propUserRole }: SidebarNavProps = {}) {
                 { href: "/dashboard/webhooks", label: "Webhooks & API", icon: Webhook },
                 { href: "/dashboard/sticker", label: "Criador de stickers", icon: Sparkles },
                 { href: "/dashboard/profile", label: "Perfil comercial", icon: UserCircle },
-                { href: "/dashboard/autohospedar", label: "Autohospedar / Gerar stack", icon: Server },
             ],
         },
     ];
