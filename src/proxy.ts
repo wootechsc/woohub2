@@ -5,6 +5,8 @@ import { authenticateRequest } from "@/lib/access";
 import { consumeRateLimit, type RateLimitResult } from "@/lib/security/rate-limit";
 import { checkRequestQuotaForTenant, isQuotaError, quotaErrorResponse, trackRequest } from "@/lib/quota";
 import { logger } from "@/lib/logger";
+import { SECURITY_HEADERS, corsAllowedOrigin, isKnownAuthPath } from "@/lib/security/http-security";
+import { TRIAL_EXPIRED_MESSAGE, isTrialExpiredBlocked, trialExpiredAllowsPath } from "@/lib/trial";
 
 /**
  * Edge/proxy layer for Woohub.
@@ -35,6 +37,7 @@ const CENTRAL_ONLY_PREFIXES = ["/api/mega-admin", "/api/super-admin", "/api/lice
 const RATE_LIMIT_PER_MINUTE = Math.max(1, parseInt(process.env.RATE_LIMIT_PER_MINUTE || "120", 10));
 const ENABLE_RATE_LIMITING = process.env.ENABLE_RATE_LIMITING !== "false";
 const AUTH_RATE_LIMIT_PER_15MIN = Math.max(1, parseInt(process.env.AUTH_RATE_LIMIT_PER_15MIN || "10", 10));
+const LOGIN_EMAIL_RATE_LIMIT_PER_15MIN = Math.max(1, parseInt(process.env.LOGIN_EMAIL_RATE_LIMIT_PER_15MIN || "5", 10));
 const REGISTER_RATE_LIMIT_PER_HOUR = Math.max(1, parseInt(process.env.REGISTER_RATE_LIMIT_PER_HOUR || "5", 10));
 // Set to "true" ONLY when a reverse proxy (Traefik/nginx) sits in front and
 // overwrites X-Forwarded-For. When false (default), client-supplied XFF is
@@ -105,30 +108,60 @@ function limitResponse(
     });
 }
 
-/** IP-only throttling for credential endpoints (login/register). */
-function protectCredentialEndpoint(request: NextRequest, pathname: string): NextResponse | null {
+async function emailFromBody(request: NextRequest): Promise<string | null> {
+    try {
+        const text = await request.clone().text();
+        if (!text) return null;
+        const contentType = request.headers.get("content-type") || "";
+        if (contentType.includes("application/json")) {
+            const parsed = JSON.parse(text) as Record<string, unknown>;
+            return typeof parsed.email === "string" ? parsed.email.trim().toLowerCase() : null;
+        }
+        const params = new URLSearchParams(text);
+        const email = params.get("email");
+        return email ? email.trim().toLowerCase() : null;
+    } catch {
+        return null;
+    }
+}
+
+/** Throttling de credenciais: login por IP+e-mail (pentest item 2) e registro por IP. */
+async function protectCredentialEndpoint(request: NextRequest, pathname: string): Promise<NextResponse | null> {
     if (!ENABLE_RATE_LIMITING || request.method !== "POST") return null;
 
     const ip = clientIp(request);
-    let result = null;
-    let label = "";
+    const isLogin =
+        pathname.startsWith("/api/auth/callback") ||
+        pathname.startsWith("/api/auth/signin") ||
+        pathname.startsWith("/api/auth/mfa/status");
 
     if (pathname.startsWith("/api/auth/register")) {
-        result = consumeRateLimit(`register:${ip}`, REGISTER_RATE_LIMIT_PER_HOUR, 60 * 60 * 1000);
-        label = "register";
-    } else if (pathname.startsWith("/api/auth/callback") || pathname.startsWith("/api/auth/signin")) {
-        result = consumeRateLimit(`signin:${ip}`, AUTH_RATE_LIMIT_PER_15MIN, 15 * 60 * 1000);
-        label = "signin";
+        const result = consumeRateLimit(`register:${ip}`, REGISTER_RATE_LIMIT_PER_HOUR, 60 * 60 * 1000);
+        if (result.allowed) return null;
+        logger.warn("Proxy", `Rate limit hit for register from ${ip}`);
+        return limitResponse(pathname, result.limit, result.remaining, result.resetAt, result.retryAfterSec, "Muitas tentativas. Aguarde um instante e tente novamente.");
     }
 
-    if (!result) return null;
-    if (result.allowed) return null;
+    if (!isLogin) return null;
 
-    logger.warn("Proxy", `Rate limit hit for ${label} from ${ip}`);
-    return limitResponse(pathname, result.limit, result.remaining, result.resetAt, result.retryAfterSec, "Muitas tentativas. Aguarde um instante e tente novamente.");
+    const byIp = consumeRateLimit(`signin:${ip}`, AUTH_RATE_LIMIT_PER_15MIN, 15 * 60 * 1000);
+    if (!byIp.allowed) {
+        logger.warn("Proxy", `Rate limit hit for signin (IP) from ${ip}`);
+        return limitResponse(pathname, byIp.limit, byIp.remaining, byIp.resetAt, byIp.retryAfterSec, "Muitas tentativas de acesso. Aguarde alguns minutos e tente novamente.");
+    }
+
+    const email = await emailFromBody(request);
+    if (email) {
+        const byEmail = consumeRateLimit(`signin:${ip}:${email}`, LOGIN_EMAIL_RATE_LIMIT_PER_15MIN, 15 * 60 * 1000);
+        if (!byEmail.allowed) {
+            logger.warn("Proxy", `Rate limit hit for signin (IP+e-mail) from ${ip}`);
+            return limitResponse(pathname, byEmail.limit, byEmail.remaining, byEmail.resetAt, byEmail.retryAfterSec, "Muitas tentativas de acesso para este e-mail. Aguarde alguns minutos e tente novamente.");
+        }
+    }
+    return null;
 }
 
-export async function proxy(request: NextRequest) {
+async function handleProxy(request: NextRequest): Promise<NextResponse> {
     const { pathname } = request.nextUrl;
 
     // Next.js internals / static assets
@@ -137,10 +170,32 @@ export async function proxy(request: NextRequest) {
     }
 
     if (pathname.startsWith("/api/")) {
+        // Preflight CORS só para origens da allowlist (pentest item 6).
+        if (request.method === "OPTIONS" && request.headers.get("access-control-request-method")) {
+            const origin = corsAllowedOrigin(request.headers.get("origin"));
+            if (!origin) {
+                return NextResponse.json(errorBody(pathname, "cors_origin_not_allowed", "Origem não autorizada"), { status: 403 });
+            }
+            return new NextResponse(null, {
+                status: 204,
+                headers: {
+                    "Access-Control-Allow-Origin": origin,
+                    "Access-Control-Allow-Credentials": "true",
+                    "Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
+                    "Access-Control-Allow-Headers": "Authorization,Content-Type,X-Api-Key,X-Auth-Return-Redirect",
+                    "Access-Control-Max-Age": "86400",
+                    Vary: "Origin",
+                },
+            });
+        }
+        // Ação inexistente do NextAuth: envelope JSON padrão, nunca "Bad request." solto (item 8).
+        if (!isKnownAuthPath(pathname)) {
+            return NextResponse.json(errorBody(pathname, "not_found", "Rota não encontrada"), { status: 404 });
+        }
         if ((process.env.DEPLOYMENT_MODE || "CENTRAL").toUpperCase() === "WHITE_LABEL" && CENTRAL_ONLY_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
             return NextResponse.json(errorBody(pathname, "central_route_unavailable", "Esta rota só está disponível na central de licenças"), { status: 404 });
         }
-        const credentialGuard = protectCredentialEndpoint(request, pathname);
+        const credentialGuard = await protectCredentialEndpoint(request, pathname);
         if (credentialGuard) return credentialGuard;
 
         const isPublic =
@@ -191,6 +246,27 @@ export async function proxy(request: NextRequest) {
                         headers: rateHeaders,
                     }
                 );
+            }
+
+            // Conta teste de 3h expirada sem plano: bloqueia API/instâncias,
+            // mas deixa selecionar plano/pagar (allowlist em lib/trial).
+            if (
+                result.context.tenantId &&
+                !result.context.isMegaAdmin &&
+                !result.context.isSuperAdmin &&
+                !trialExpiredAllowsPath(pathname)
+            ) {
+                try {
+                    if (await isTrialExpiredBlocked(result.context.tenantId)) {
+                        return NextResponse.json(
+                            errorBody(pathname, "trial_expired", TRIAL_EXPIRED_MESSAGE),
+                            { status: 403 }
+                        );
+                    }
+                } catch (error) {
+                    // Falha do gate não pode derrubar a API inteira; autenticação já passou.
+                    logger.warn("Proxy", "Trial gate check failed (fail-open):", error);
+                }
             }
 
             const headers = new Headers(request.headers);
@@ -299,6 +375,27 @@ export async function proxy(request: NextRequest) {
     }
 
     return NextResponse.next();
+}
+
+/**
+ * Headers de segurança em TODA resposta (hub e API — pentest item 1) e CORS
+ * com credenciais somente para origens da allowlist (itens 5/6).
+ */
+export async function proxy(request: NextRequest): Promise<NextResponse> {
+    const response = await handleProxy(request);
+    for (const [key, value] of Object.entries(SECURITY_HEADERS)) {
+        response.headers.set(key, value);
+    }
+    const origin = corsAllowedOrigin(request.headers.get("origin"));
+    if (origin) {
+        response.headers.set("Access-Control-Allow-Origin", origin);
+        response.headers.set("Access-Control-Allow-Credentials", "true");
+        response.headers.append("Vary", "Origin");
+    } else {
+        response.headers.delete("Access-Control-Allow-Origin");
+        response.headers.delete("Access-Control-Allow-Credentials");
+    }
+    return response;
 }
 
 export const config = {

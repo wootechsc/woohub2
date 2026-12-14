@@ -6,6 +6,7 @@ import { audit } from "@/lib/audit";
 import { invalidateQuotaCache } from "@/lib/quota";
 import { assertPlanForMode, CommercialRuleError } from "@/lib/commercial";
 import { filterOnboardingPlans, onboardingInfrastructure, onboardingSchema } from "@/lib/onboarding";
+import { invalidateTrialGate, readTrial3h, trialInfo } from "@/lib/trial";
 
 async function checkEndpoint(rawUrl: string | undefined, label: string) {
     if (!rawUrl) return { label, configured: false, reachable: false, status: null, message: "Não configurado" };
@@ -31,7 +32,9 @@ export async function GET(request: NextRequest) {
         where: { id: user.tenantId },
         select: { id: true, name: true, features: true, resellerId: true, subscriptions: { include: { plan: true }, take: 1 } },
     });
-    return NextResponse.json({ status: true, data: tenant });
+    const sub = tenant?.subscriptions?.[0];
+    const hasActiveSubscription = Boolean(sub && (sub.status === "ACTIVE" || sub.status === "TRIALING") && sub.currentPeriodEnd.getTime() > Date.now());
+    return NextResponse.json({ status: true, data: { ...tenant, trial: trialInfo(readTrial3h(tenant?.features), hasActiveSubscription) } });
 }
 
 export async function POST(request: NextRequest) {
@@ -65,8 +68,20 @@ export async function POST(request: NextRequest) {
     const existing = await prisma.tenant.findUnique({ where: { id: user.tenantId }, select: { features: true, resellerId: true } });
     const previous = (existing?.features && typeof existing.features === "object" && !Array.isArray(existing.features)) ? existing.features as Record<string, unknown> : {};
     const now = new Date();
+    // Conta teste de 3h (cadastro novo SaaS): selecionar o plano libera o uso.
+    // Sem o marcador (contas existentes/revenda), vale o trial anterior do plano.
+    const trial3h = customerType === "DIRECT" ? readTrial3h(previous) : null;
     const trialDays = plan.trialDays > 0 ? plan.trialDays : 7;
-    const periodEnd = new Date(now.getTime() + trialDays * 24 * 60 * 60 * 1000);
+    const existingSub = trial3h
+        ? await prisma.subscription.findUnique({ where: { tenantId: user.tenantId }, select: { status: true, currentPeriodEnd: true } })
+        : null;
+    const keepPeriodEnd = existingSub && existingSub.status === "ACTIVE" && existingSub.currentPeriodEnd.getTime() > now.getTime()
+        ? existingSub.currentPeriodEnd : null;
+    const periodEnd = trial3h
+        ? (keepPeriodEnd ?? new Date(now.getTime() + (plan.period === "YEARLY" ? 365 : 30) * 24 * 60 * 60 * 1000))
+        : new Date(now.getTime() + trialDays * 24 * 60 * 60 * 1000);
+    const subscriptionStatus = trial3h ? "ACTIVE" : "TRIALING";
+    const trialEndsAt = trial3h ? new Date(trial3h.endsAt) : periodEnd;
 
     const result = await prisma.$transaction(async (tx) => {
         let resellerId = existing?.resellerId ?? null;
@@ -78,18 +93,20 @@ export async function POST(request: NextRequest) {
         }
         const features = {
             ...previous,
+            ...(trial3h ? { trial3h: { ...trial3h, planSelectedAt: trial3h.planSelectedAt ?? now.toISOString() } } : {}),
             onboarding: { completed: true, completedAt: now.toISOString(), customerType, planCode, domain: domain || null, infrastructure: onboardingInfrastructure(customerType), connections: { supabase: isReseller ? supabaseUrl || null : null, minio: isReseller ? minioUrl || null : null, validatedAt: isReseller ? now.toISOString() : null } },
         };
         const tenant = await tx.tenant.update({ where: { id: user.tenantId! }, data: { resellerId, commercialMode: mode, maxInstances: plan.maxInstances, features } });
         const subscription = await tx.subscription.upsert({
             where: { tenantId: tenant.id },
-            update: { planId: plan.id, commercialMode: mode, contractedMaxInstances: plan.maxInstances, contractedMaxUsers: plan.maxUsers, contractedMaxInstallations: plan.maxInstallations, termsVersion: plan.updatedAt.toISOString(), status: "TRIALING", currentPeriodStart: now, currentPeriodEnd: periodEnd, trialEndsAt: periodEnd, canceledAt: null, suspendedAt: null },
-            create: { tenantId: tenant.id, planId: plan.id, commercialMode: mode, contractedMaxInstances: plan.maxInstances, contractedMaxUsers: plan.maxUsers, contractedMaxInstallations: plan.maxInstallations, termsVersion: plan.updatedAt.toISOString(), status: "TRIALING", currentPeriodStart: now, currentPeriodEnd: periodEnd, trialEndsAt: periodEnd },
+            update: { planId: plan.id, commercialMode: mode, contractedMaxInstances: plan.maxInstances, contractedMaxUsers: plan.maxUsers, contractedMaxInstallations: plan.maxInstallations, termsVersion: plan.updatedAt.toISOString(), status: subscriptionStatus, currentPeriodStart: now, currentPeriodEnd: periodEnd, trialEndsAt, canceledAt: null, suspendedAt: null },
+            create: { tenantId: tenant.id, planId: plan.id, commercialMode: mode, contractedMaxInstances: plan.maxInstances, contractedMaxUsers: plan.maxUsers, contractedMaxInstallations: plan.maxInstallations, termsVersion: plan.updatedAt.toISOString(), status: subscriptionStatus, currentPeriodStart: now, currentPeriodEnd: periodEnd, trialEndsAt },
         });
         return { tenant, subscription, resellerId };
     });
 
     invalidateQuotaCache(user.tenantId);
+    invalidateTrialGate(user.tenantId);
     await audit({ tenantId: user.tenantId, actorUserId: user.id, actorLabel: user.email || "usuário", action: "onboarding.completed", resource: "tenant", resourceId: user.tenantId, metadata: { customerType, planCode, infrastructure: onboardingInfrastructure(customerType), supabaseValidated: supabase.reachable, minioValidated: minio.reachable } });
     return NextResponse.json({ status: true, message: "Tudo pronto para conectar seu número", data: { plan: plan.code, customerType, resellerId: result.resellerId, checks: isReseller ? [supabase, minio] : [], infrastructure: onboardingInfrastructure(customerType), stack: { ready: true, domain: domain || null, nextStep: isReseller ? "Sua operação está pronta. Crie a primeira instância para seu cliente." : "Crie sua primeira instância e escaneie o QR Code." } } }, { status: 201 });
     } catch (error) {

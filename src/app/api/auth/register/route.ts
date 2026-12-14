@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { passwordSchema } from "@/lib/security/password";
+import { newTrial3h } from "@/lib/trial";
 
 const registerSchema = z.object({
     name: z.string().min(2),
@@ -61,6 +62,17 @@ export async function POST(req: Request) {
             role: newUser.role,
         });
 
+        // Conta teste de 3h: nasce no cadastro, sem plano selecionado.
+        // Contas existentes não têm o marcador e não são afetadas.
+        const trial3h = newTrial3h();
+        const tenantRow = await prisma.tenant.findUnique({ where: { id: tenant.tenantId }, select: { features: true } });
+        const prevFeatures = (tenantRow?.features && typeof tenantRow.features === "object" && !Array.isArray(tenantRow.features))
+            ? tenantRow.features as Record<string, unknown> : {};
+        await prisma.tenant.update({
+            where: { id: tenant.tenantId },
+            data: { features: { ...prevFeatures, trial3h: { ...trial3h } } },
+        });
+
         await prisma.auditLog.create({
             data: {
                 tenantId: tenant.tenantId,
@@ -75,7 +87,8 @@ export async function POST(req: Request) {
 
         return NextResponse.json({
             success: true,
-            message: "Cadastro realizado com sucesso",
+            message: "Cadastro realizado com sucesso. Você tem 3 horas de teste gratuito para conectar seu número e conhecer a plataforma.",
+            trialEndsAt: trial3h.endsAt,
             user: { id: newUser.id, name: newUser.name, email: newUser.email },
         });
     } catch (error: any) {

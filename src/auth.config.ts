@@ -1,4 +1,5 @@
 import type { NextAuthConfig } from "next-auth";
+import { sanitizeCallbackUrl } from "@/lib/security/http-security";
 
 // Session lifetime from SESSION_TIMEOUT_HOURS (default 24h — not NextAuth's 30d).
 const sessionHours = Math.max(1, parseInt(process.env.SESSION_TIMEOUT_HOURS || "24", 10) || 24);
@@ -8,6 +9,11 @@ export const authConfig = {
         signIn: '/auth/login',
     },
     callbacks: {
+        // Pós-login só para caminho interno ou origem do painel/API (open redirect).
+        async redirect({ url, baseUrl }) {
+            const safe = sanitizeCallbackUrl(url, "/dashboard");
+            return safe.startsWith("/") ? `${baseUrl}${safe}` : safe;
+        },
         authorized({ auth, request: { nextUrl } }) {
             const isLoggedIn = !!auth?.user;
             const isOnDashboard = nextUrl.pathname.startsWith('/dashboard');

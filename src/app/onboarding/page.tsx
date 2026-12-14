@@ -10,6 +10,7 @@ import { apiUrl } from "@/lib/api-base";
 import { filterOnboardingPlans } from "@/lib/onboarding";
 
 type Plan = { id: string; code: string; name: string; description?: string | null; priceCents: number; period?: string; maxInstances: number; maxUsers: number; trialDays?: number; commercialMode?: string | null; resellerId?: string | null; sort?: number | null; status?: string };
+type Trial = { endsAt: string; state: "active" | "expired" | "plan_selected"; remainingMs: number };
 type Check = { label: string; configured: boolean; reachable: boolean; status: number | null; message: string };
 
 const money = (cents: number) => (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -27,6 +28,28 @@ export default function OnboardingPage() {
     const [loadingPlans, setLoadingPlans] = useState(true);
     const [plansError, setPlansError] = useState("");
     const [plansReload, setPlansReload] = useState(0);
+    const [trial, setTrial] = useState<Trial | null>(null);
+    const [nowMs, setNowMs] = useState(() => Date.now());
+
+    // Conta teste de 3h: prazo/contagem vêm da API (GET /api/onboarding).
+    useEffect(() => {
+        fetch(apiUrl("/api/onboarding"), { credentials: "include" })
+            .then(async (response) => (response.ok ? response.json().catch(() => ({})) : {}))
+            .then((body) => setTrial(body.data?.trial ?? null))
+            .catch(() => setTrial(null));
+    }, []);
+    useEffect(() => {
+        if (!trial || trial.state !== "active") return;
+        const timer = setInterval(() => setNowMs(Date.now()), 1000);
+        return () => clearInterval(timer);
+    }, [trial]);
+    const trialRemainingMs = trial ? Math.max(0, new Date(trial.endsAt).getTime() - nowMs) : 0;
+    const trialExpired = Boolean(trial && trial.state !== "plan_selected" && (trial.state === "expired" || trialRemainingMs <= 0));
+    const countdown = (() => {
+        const totalSec = Math.floor(trialRemainingMs / 1000);
+        const h = Math.floor(totalSec / 3600), m = Math.floor((totalSec % 3600) / 60), sec = totalSec % 60;
+        return `${h}h ${String(m).padStart(2, "0")}min ${String(sec).padStart(2, "0")}s`;
+    })();
 
     useEffect(() => {
         let cancelled = false;
@@ -84,9 +107,16 @@ export default function OnboardingPage() {
         <div className="mb-8 text-center sm:text-left">
             <p className="text-sm font-bold uppercase tracking-widest text-orange-600">WooHub</p>
             <h1 className="mt-2 text-3xl font-bold">Conecte seu WhatsApp em minutos</h1>
-            <p className="mt-2 text-slate-600">Escolha quantos números quer usar, comece o teste grátis e escaneie o QR Code. Sem cartão para testar.</p>
+            <p className="mt-2 text-slate-600">{trialExpired ? "Seu teste gratuito de 3 horas terminou. Selecione um plano abaixo para continuar usando a API e suas instâncias." : "Você tem 3 horas de teste gratuito a partir do cadastro. Escolha quantos números quer usar, escaneie o QR Code e teste sem cartão."}</p>
+            {trial && trial.state !== "plan_selected" && (
+                <div className={`mt-4 rounded-xl px-4 py-3 text-sm font-medium ring-1 ${trialExpired ? "bg-red-50 text-red-800 ring-red-200" : "bg-emerald-50 text-emerald-800 ring-emerald-200"}`} role="status">
+                    {trialExpired
+                        ? "Teste de 3 horas encerrado — selecione um plano para liberar sua conta."
+                        : `Teste gratuito ativo: restam ${countdown} (até ${new Date(trial.endsAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}). Selecione um plano para continuar depois do teste.`}
+                </div>
+            )}
             <div className="mt-4 flex flex-wrap justify-center gap-2 text-xs font-medium text-slate-600 sm:justify-start">
-                {["Teste grátis", "QR Code em minutos", "API e webhook prontos"].map((item) => <span key={item} className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1.5 ring-1 ring-slate-200"><Check size={14} className="text-emerald-600" />{item}</span>)}
+                {["3 horas grátis", "QR Code em minutos", "API e webhook prontos"].map((item) => <span key={item} className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1.5 ring-1 ring-slate-200"><Check size={14} className="text-emerald-600" />{item}</span>)}
             </div>
         </div>
         <form onSubmit={submit} className="space-y-6">
@@ -98,7 +128,7 @@ export default function OnboardingPage() {
             </CardContent></Card>
 
             <Card><CardHeader><CardTitle>2. Quantos números você precisa?</CardTitle></CardHeader><CardContent>
-                {loadingPlans ? <p className="text-sm text-slate-500">Carregando planos...</p> : <div className="grid gap-3 md:grid-cols-3">{visiblePlans.map((plan) => <button type="button" key={plan.id} onClick={() => setPlanCode(plan.code)} className={`rounded-xl border p-4 text-left ${planCode === plan.code ? "border-orange-500 bg-orange-50 ring-2 ring-orange-100" : "border-slate-200"}`}><strong>{plan.name}</strong><p className="mt-1 text-xs text-slate-500">Até {plan.maxInstances} número(s) · {plan.maxUsers} usuário(s)</p><p className="mt-3 text-xl font-bold text-orange-600">{money(plan.priceCents)}<span className="text-xs font-medium text-slate-500">{plan.period === "YEARLY" ? "/ano" : "/mês"}</span></p><p className="mt-1 text-xs font-medium text-emerald-700">{plan.trialDays || 7} dias grátis para testar</p></button>)}</div>}
+                {loadingPlans ? <p className="text-sm text-slate-500">Carregando planos...</p> : <div className="grid gap-3 md:grid-cols-3">{visiblePlans.map((plan) => <button type="button" key={plan.id} onClick={() => setPlanCode(plan.code)} className={`rounded-xl border p-4 text-left ${planCode === plan.code ? "border-orange-500 bg-orange-50 ring-2 ring-orange-100" : "border-slate-200"}`}><strong>{plan.name}</strong><p className="mt-1 text-xs text-slate-500">Até {plan.maxInstances} número(s) · {plan.maxUsers} usuário(s)</p><p className="mt-3 text-xl font-bold text-orange-600">{money(plan.priceCents)}<span className="text-xs font-medium text-slate-500">{plan.period === "YEARLY" ? "/ano" : "/mês"}</span></p><p className="mt-1 text-xs font-medium text-emerald-700">{customerType === "DIRECT" ? "3 horas grátis para testar" : `${plan.trialDays || 7} dias grátis para testar`}</p></button>)}</div>}
                 {!loadingPlans && plansError && <div className="flex flex-wrap items-center gap-3 text-sm text-red-700"><p>{plansError}</p><Button type="button" variant="outline" size="sm" onClick={() => setPlansReload((value) => value + 1)}>Tentar novamente</Button></div>}
                 {!loadingPlans && !plansError && visiblePlans.length === 0 && <p className="text-sm text-slate-600">Estamos preparando os planos para este perfil. Fale com nosso time para começar.</p>}
             </CardContent></Card>
@@ -115,9 +145,9 @@ export default function OnboardingPage() {
             <div className="rounded-2xl bg-slate-900 p-5 text-white sm:flex sm:items-center sm:justify-between sm:gap-6">
                 <div>
                     <p className="flex items-center gap-2 font-bold"><QrCode size={18} className="text-orange-400" /> Próximo passo: conectar seu número</p>
-                    <p className="mt-1 text-sm text-slate-300">{selected ? `${selected.name}: até ${selected.maxInstances} número(s), ${selected.trialDays || 7} dias grátis. Depois, ${money(selected.priceCents)}${selected.period === "YEARLY" ? "/ano" : "/mês"}.` : "Escolha um plano para continuar."}</p>
+                    <p className="mt-1 text-sm text-slate-300">{selected ? `${selected.name}: até ${selected.maxInstances} número(s) por ${money(selected.priceCents)}${selected.period === "YEARLY" ? "/ano" : "/mês"}. ${customerType === "DIRECT" ? "Seu teste gratuito é de 3 horas a partir do cadastro." : `${selected.trialDays || 7} dias grátis para testar.`}` : "Escolha um plano para continuar."}</p>
                 </div>
-                <Button disabled={loading || loadingPlans || !planCode} type="submit" size="lg" className="mt-4 w-full bg-orange-600 hover:bg-orange-500 sm:mt-0 sm:w-auto">{loading ? <><Loader2 className="mr-2 animate-spin" size={18} /> Preparando...</> : <>Começar teste grátis <ArrowRight className="ml-2" size={18} /></>}</Button>
+                <Button disabled={loading || loadingPlans || !planCode} type="submit" size="lg" className="mt-4 w-full bg-orange-600 hover:bg-orange-500 sm:mt-0 sm:w-auto">{loading ? <><Loader2 className="mr-2 animate-spin" size={18} /> Preparando...</> : <>{trialExpired ? "Selecionar plano e liberar" : "Selecionar plano e conectar"} <ArrowRight className="ml-2" size={18} /></>}</Button>
             </div>
         </form>
     </div></main>;

@@ -1,6 +1,7 @@
 import { prisma } from "./prisma";
 import type { CommercialMode, Prisma } from "@prisma/client";
 import { decideInstanceCreation, resolveLicenseMaxInstances } from "./instance-limit";
+import { readTrial3h, trialState } from "./trial";
 
 export class CommercialRuleError extends Error {
   constructor(public code: string, message: string, public status = 422) {
@@ -39,6 +40,12 @@ export async function assertSubscriptionForCapacity(tenantId: string, db: Prisma
     select: { status: true, currentPeriodEnd: true, graceEndsAt: true },
   });
   if (!subscription) {
+    // Conta teste de 3h vigente pode conectar instância antes de selecionar plano.
+    const tenant = await db.tenant.findUnique({ where: { id: tenantId }, select: { features: true } });
+    if (trialState(readTrial3h(tenant?.features), false) === "active") return;
+    if (trialState(readTrial3h(tenant?.features), false) === "expired") {
+      throw new CommercialRuleError("trial_expired", "Seu teste gratuito de 3 horas terminou. Selecione um plano para continuar usando a API e suas instâncias.", 403);
+    }
     throw new CommercialRuleError("subscription_required", "A empresa precisa de uma assinatura ou concessão administrativa ativa.", 403);
   }
   const now = Date.now();
@@ -72,7 +79,12 @@ export async function createSessionWithCapacity<T>(input: {
     await assertSubscriptionForCapacity(input.tenantId, tx);
     const count = await tx.session.count({ where: { tenantId: input.tenantId } });
     const subscription = await tx.subscription.findUnique({ where: { tenantId: input.tenantId }, include: { plan: true } });
-    const max = subscription?.contractedMaxInstances ?? subscription?.plan.maxInstances ?? 0;
+    let max = subscription?.contractedMaxInstances ?? subscription?.plan.maxInstances ?? 0;
+    if (!subscription) {
+      // Durante o teste de 3h (sem plano ainda), vale o teto do tenant (padrão 1).
+      const tenant = await tx.tenant.findUnique({ where: { id: input.tenantId }, select: { maxInstances: true } });
+      max = Math.max(1, tenant?.maxInstances ?? 1);
+    }
     const decision = decideInstanceCreation(count, max);
     if (!decision.allowed) throw new CommercialRuleError("instance_limit_reached", decision.message, 403);
     return input.create(tx);
