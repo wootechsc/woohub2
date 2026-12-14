@@ -6,8 +6,10 @@ import { ArrowRight, Loader2, Server, ShieldCheck, Cloud } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
+import { apiUrl } from "@/lib/api-base";
+import { filterOnboardingPlans } from "@/lib/onboarding";
 
-type Plan = { id: string; code: string; name: string; description?: string | null; priceCents: number; period?: string; maxInstances: number; maxUsers: number; trialDays?: number; commercialMode?: string; status?: string };
+type Plan = { id: string; code: string; name: string; description?: string | null; priceCents: number; period?: string; maxInstances: number; maxUsers: number; trialDays?: number; commercialMode?: string | null; resellerId?: string | null; sort?: number | null; status?: string };
 type Check = { label: string; configured: boolean; reachable: boolean; status: number | null; message: string };
 
 export default function OnboardingPage() {
@@ -21,16 +23,33 @@ export default function OnboardingPage() {
     const [checks, setChecks] = useState<Check[]>([]);
     const [loading, setLoading] = useState(false);
     const [loadingPlans, setLoadingPlans] = useState(true);
+    const [plansError, setPlansError] = useState("");
+    const [plansReload, setPlansReload] = useState(0);
 
     useEffect(() => {
-        fetch("/api/plans").then((r) => r.json()).then((body) => {
-            const available = (body.data ?? []).filter((p: Plan) => p.status === "ACTIVE" && !p.code.includes("teste-interno"));
-            setPlans(available);
-        }).catch(() => toast.error("Não foi possível carregar os planos")).finally(() => setLoadingPlans(false));
-    }, []);
+        let cancelled = false;
+        setLoadingPlans(true);
+        setPlansError("");
+        fetch(apiUrl(`/api/plans?customerType=${customerType}`), { credentials: "include" })
+            .then(async (response) => {
+                const body = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(body.message || "Não foi possível carregar os planos");
+                return body;
+            })
+            .then((body) => { if (!cancelled) setPlans(body.data ?? []); })
+            .catch((error) => {
+                if (cancelled) return;
+                setPlans([]);
+                setPlansError(error instanceof Error ? error.message : "Não foi possível carregar os planos");
+            })
+            .finally(() => { if (!cancelled) setLoadingPlans(false); });
+        return () => { cancelled = true; };
+    }, [customerType, plansReload]);
 
-    const visiblePlans = plans.filter((p) => (customerType === "RESELLER" ? p.commercialMode === "WHITE_LABEL" : p.commercialMode === "DIRECT"));
-    useEffect(() => { if (visiblePlans[0] && !visiblePlans.some((p) => p.code === planCode)) setPlanCode(visiblePlans[0].code); }, [customerType, plans]); // eslint-disable-line react-hooks/exhaustive-deps
+    const visiblePlans = filterOnboardingPlans(plans, customerType);
+    useEffect(() => {
+        if (!visiblePlans.some((p) => p.code === planCode)) setPlanCode(visiblePlans[0]?.code ?? "");
+    }, [customerType, plans]); // eslint-disable-line react-hooks/exhaustive-deps
 
     function selectCustomerType(value: "DIRECT" | "RESELLER") {
         setCustomerType(value);
@@ -46,7 +65,7 @@ export default function OnboardingPage() {
         setLoading(true);
         setChecks([]);
         try {
-            const response = await fetch("/api/onboarding", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ customerType, planCode, domain, supabaseUrl: customerType === "RESELLER" ? supabaseUrl : "", minioUrl: customerType === "RESELLER" ? minioUrl : "" }) });
+            const response = await fetch(apiUrl("/api/onboarding"), { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ customerType, planCode, domain, supabaseUrl: customerType === "RESELLER" ? supabaseUrl : "", minioUrl: customerType === "RESELLER" ? minioUrl : "" }) });
             const body = await response.json();
             if (body.data?.checks) setChecks(body.data.checks);
             if (!response.ok) throw new Error(body.message || "Não foi possível concluir o onboarding");
@@ -62,7 +81,7 @@ export default function OnboardingPage() {
             <Card><CardHeader><CardTitle>1. Tipo de operação</CardTitle></CardHeader><CardContent className="grid gap-4 md:grid-cols-2">
                 {[{ value: "DIRECT", title: "Cliente normal", text: "Infraestrutura e suporte WooTech. Sem configurar banco nem armazenamento." }, { value: "RESELLER", title: "Cliente revenda", text: "Operação white label com Supabase e MinIO próprios para seus clientes." }].map((item) => <button type="button" key={item.value} onClick={() => selectCustomerType(item.value as "DIRECT" | "RESELLER")} className={`rounded-xl border p-5 text-left transition ${customerType === item.value ? "border-orange-500 bg-orange-50 ring-2 ring-orange-200" : "border-slate-200 bg-white hover:border-orange-300"}`}><div className="flex items-center gap-3"><ShieldCheck className="text-orange-600" size={20} /><strong>{item.title}</strong></div><p className="mt-2 text-sm text-slate-600">{item.text}</p></button>)}
             </CardContent></Card>
-            <Card><CardHeader><CardTitle>2. Plano inicial</CardTitle></CardHeader><CardContent>{loadingPlans ? <p className="text-sm text-slate-500">Carregando planos...</p> : <div className="grid gap-3 md:grid-cols-3">{visiblePlans.map((plan) => <button type="button" key={plan.id} onClick={() => setPlanCode(plan.code)} className={`rounded-xl border p-4 text-left ${planCode === plan.code ? "border-orange-500 bg-orange-50" : "border-slate-200"}`}><strong>{plan.name}</strong><p className="mt-1 text-xs text-slate-500">{plan.maxInstances} instância(s) · {plan.maxUsers} usuário(s)</p><p className="mt-3 font-bold text-orange-600">R$ {(plan.priceCents / 100).toFixed(2).replace(".", ",")}<span className="text-xs font-medium text-slate-500">{plan.period === "YEARLY" ? "/ano" : "/mês"} · teste grátis {plan.trialDays || 7} dias</span></p></button>)}</div>}{!loadingPlans && visiblePlans.length === 0 && <p className="text-sm text-slate-600">Nenhum plano disponível para este tipo de operação no momento. Fale com o suporte WooTech.</p>}</CardContent></Card>
+            <Card><CardHeader><CardTitle>2. Plano inicial</CardTitle></CardHeader><CardContent>{loadingPlans ? <p className="text-sm text-slate-500">Carregando planos...</p> : <div className="grid gap-3 md:grid-cols-3">{visiblePlans.map((plan) => <button type="button" key={plan.id} onClick={() => setPlanCode(plan.code)} className={`rounded-xl border p-4 text-left ${planCode === plan.code ? "border-orange-500 bg-orange-50" : "border-slate-200"}`}><strong>{plan.name}</strong><p className="mt-1 text-xs text-slate-500">{plan.maxInstances} instância(s) · {plan.maxUsers} usuário(s)</p><p className="mt-3 font-bold text-orange-600">R$ {(plan.priceCents / 100).toFixed(2).replace(".", ",")}<span className="text-xs font-medium text-slate-500">{plan.period === "YEARLY" ? "/ano" : "/mês"} · teste grátis {plan.trialDays || 7} dias</span></p></button>)}</div>}{!loadingPlans && plansError && <div className="flex flex-wrap items-center gap-3 text-sm text-red-700"><p>{plansError}</p><Button type="button" variant="outline" size="sm" onClick={() => setPlansReload((value) => value + 1)}>Tentar novamente</Button></div>}{!loadingPlans && !plansError && visiblePlans.length === 0 && <p className="text-sm text-slate-600">Nenhum plano disponível para este tipo de operação no momento. Fale com o suporte WooTech.</p>}</CardContent></Card>
             <Card><CardHeader><CardTitle>{customerType === "DIRECT" ? "3. Operação WooTech" : "3. Domínio e serviços da revenda"}</CardTitle></CardHeader><CardContent className="grid gap-4 md:grid-cols-2">
                 <label className="text-sm font-medium">Domínio da operação<input value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="app.suaempresa.com.br" className="mt-1 h-10 w-full rounded-md border border-slate-200 px-3 text-sm" /></label>
                 {customerType === "DIRECT" ? (

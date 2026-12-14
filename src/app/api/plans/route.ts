@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser, isAdmin } from "@/lib/api-auth";
 import { audit } from "@/lib/audit";
+import { filterOnboardingPlans } from "@/lib/onboarding";
 
 export const dynamic = "force-dynamic";
 
@@ -45,11 +46,15 @@ export async function GET(request: NextRequest) {
 
     try {
         const includeArchived = isAdmin(user.role) && request.nextUrl.searchParams.get("all") === "1";
+        const customerType = request.nextUrl.searchParams.get("customerType");
         const plans = await prisma.plan.findMany({
             where: includeArchived ? {} : { status: "ACTIVE" },
             orderBy: [{ sort: "asc" }, { createdAt: "asc" }],
         });
-        return NextResponse.json({ status: true, message: "Plans fetched", data: plans });
+        const data = customerType === "DIRECT" || customerType === "RESELLER"
+            ? filterOnboardingPlans(plans, customerType)
+            : plans;
+        return NextResponse.json({ status: true, message: "Plans fetched", data });
     } catch (error) {
         console.error("List plans error:", error);
         return NextResponse.json({ status: false, message: "Failed to fetch plans", error: "Failed to fetch plans" }, { status: 500 });

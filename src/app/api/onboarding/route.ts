@@ -5,7 +5,7 @@ import { safeFetch, SsrfError } from "@/lib/security/ssrf";
 import { audit } from "@/lib/audit";
 import { invalidateQuotaCache } from "@/lib/quota";
 import { assertPlanForMode, CommercialRuleError } from "@/lib/commercial";
-import { onboardingInfrastructure, onboardingSchema } from "@/lib/onboarding";
+import { filterOnboardingPlans, onboardingInfrastructure, onboardingSchema } from "@/lib/onboarding";
 
 async function checkEndpoint(rawUrl: string | undefined, label: string) {
     if (!rawUrl) return { label, configured: false, reachable: false, status: null, message: "Não configurado" };
@@ -56,9 +56,10 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ status: false, code: "INTEGRATION_UNREACHABLE", message: "Não foi possível validar todas as conexões", data: { checks: [supabase, minio] } }, { status: 422 });
     }
 
-    const mode = customerType === "RESELLER" ? "WHITE_LABEL" : "DIRECT";
-    const plan = await prisma.plan.findFirst({ where: { code: planCode, status: "ACTIVE", resellerId: null, commercialMode: mode } });
+    const candidate = await prisma.plan.findFirst({ where: { code: planCode, status: "ACTIVE", resellerId: null } });
+    const plan = candidate && filterOnboardingPlans([candidate], customerType)[0] ? candidate : null;
     if (!plan) return NextResponse.json({ status: false, message: "Plano não encontrado ou indisponível" }, { status: 404 });
+    const mode = plan.commercialMode;
     assertPlanForMode({ plan, mode, resellerId: null });
 
     const existing = await prisma.tenant.findUnique({ where: { id: user.tenantId }, select: { features: true, resellerId: true } });
