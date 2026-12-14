@@ -22,6 +22,11 @@ const schema = z.object({
   maxInstances: z.number().int().min(1).max(200).default(5),
   maxUsers: z.number().int().min(1).max(500).default(10),
   profile: z.enum(["essencial", "recomendado", "escala"]).default("recomendado"),
+  mode: z.enum(["dados-cliente", "stack-cliente"]).default("dados-cliente"),
+  dbHost: z.string().min(4).max(253).optional(),
+  dbName: z.string().min(1).max(63).regex(/^[a-zA-Z0-9_-]+$/).optional(),
+  minioEndpoint: z.string().url().optional(),
+  minioBucket: z.string().min(3).max(63).regex(/^[a-z0-9][a-z0-9.-]*$/).optional(),
 });
 
 function canGenerate(user: { isMegaAdmin: boolean; role: string; tenantRole: string | null }) {
@@ -33,7 +38,7 @@ function publicView(lic: any) {
   const sh = lic.metadata?.selfHost ?? {};
   return {
     id: lic.id, status: lic.status, company: lic.issuedTo, email: lic.issuedToEmail,
-    plan: sh.plan, priceCents: sh.priceCents, setupCents: SELF_HOST_SETUP_CENTS,
+    plan: sh.plan, mode: sh.mode ?? "stack-cliente", priceCents: sh.priceCents, setupCents: SELF_HOST_SETUP_CENTS,
     domain: sh.domain, profile: sh.profile, maxInstances: lic.maxInstances,
     maxUsers: lic.maxUsers, expiresAt: lic.expiresAt, createdAt: lic.createdAt,
     installationId: sh.installationId, version: sh.reportedVersion ?? null,
@@ -77,6 +82,9 @@ export async function POST(request: NextRequest) {
   if (!domain) {
     return NextResponse.json({ status: false, message: "Domínio inválido. Use o domínio do cliente, ex.: hub.suaempresa.com.br." }, { status: 400 });
   }
+  if (input.mode === "dados-cliente" && (!input.dbHost || !input.dbName || !input.minioEndpoint || !input.minioBucket)) {
+    return NextResponse.json({ status: false, message: "Informe host/banco do seu Postgres ou Supabase e endpoint/bucket do seu MinIO (sem senha)." }, { status: 400 });
+  }
   const plan = SELF_HOST_PLANS[input.plan];
   const expiresAt = new Date(Date.now() + plan.months * 30 * 24 * 3600 * 1000);
   const installationId = crypto.randomUUID();
@@ -92,7 +100,9 @@ export async function POST(request: NextRequest) {
     data: {
       metadata: {
         selfHost: {
-          kind: "autohospedado", plan: input.plan, priceCents: plan.priceCents,
+          kind: "autohospedado", mode: input.mode, plan: input.plan, priceCents: plan.priceCents,
+          dbHost: input.dbHost ?? null, dbName: input.dbName ?? null,
+          minioEndpoint: input.minioEndpoint ?? null, minioBucket: input.minioBucket ?? null,
           domain, profile: input.profile, installationId,
           tenantId: user.tenantId, createdById: user.id,
           downloadHash: sha256Hex(downloadToken),

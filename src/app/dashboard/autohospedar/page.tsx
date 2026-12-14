@@ -32,6 +32,8 @@ export default function AutohospedarPage() {
   const [form, setForm] = useState({
     plan: "anual", domain: "", email: "", company: "",
     maxInstances: "5", maxUsers: "10", profile: "recomendado",
+    mode: "dados-cliente", dbHost: "", dbName: "woohub",
+    minioEndpoint: "", minioBucket: "woohub-arquivos",
   });
   const [installations, setInstallations] = useState<Installation[]>([]);
   const [loading, setLoading] = useState(true);
@@ -55,13 +57,16 @@ export default function AutohospedarPage() {
         body: JSON.stringify({
           plan: form.plan, domain: form.domain.trim(), email: form.email.trim(),
           company: form.company.trim(), maxInstances: Number(form.maxInstances),
-          maxUsers: Number(form.maxUsers), profile: form.profile,
+          maxUsers: Number(form.maxUsers), profile: form.profile, mode: form.mode,
+          dbHost: form.dbHost.trim() || undefined, dbName: form.dbName.trim() || undefined,
+          minioEndpoint: form.minioEndpoint.trim() || undefined,
+          minioBucket: form.minioBucket.trim() || undefined,
         }),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) { toast.error(body.message || "Não foi possível gerar a stack."); return; }
       setDownloadUrl(apiUrl(body.data.downloadUrl));
-      toast.success("Stack gerada. Baixe agora: link de uso único, válido por 15 minutos.");
+      toast.success("Pacote gerado. Baixe agora: link de uso único, válido por 15 minutos.");
       load();
     } catch { toast.error("Falha de rede ao gerar a stack."); }
     finally { setGenerating(false); }
@@ -83,7 +88,7 @@ export default function AutohospedarPage() {
         </p>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-4 md:grid-cols-3">
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base"><Cloud className="h-5 w-5" /> SaaS WooTech</CardTitle>
@@ -95,7 +100,16 @@ export default function AutohospedarPage() {
         </Card>
         <Card className="border-orange-300">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base"><HardDriveDownload className="h-5 w-5 text-orange-600" /> Autohospedado</CardTitle>
+            <CardTitle className="flex items-center gap-2 text-base"><HardDriveDownload className="h-5 w-5 text-orange-600" /> Dados do cliente <Badge>principal</Badge></CardTitle>
+            <CardDescription>Compute, API e WhatsApp na WooTech; banco e MinIO seus. Não usamos nosso banco para os seus clientes.</CardDescription>
+          </CardHeader>
+          <CardContent className="text-sm text-slate-600">
+            Recomendado para agência e cliente sensível a dado: zero VPS para cuidar, dado na sua infra, licença limita as instâncias.
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base"><Server className="h-5 w-5" /> Autohospedado total <Badge variant="secondary">premium</Badge></CardTitle>
             <CardDescription>Você baixa a stack e instala na sua VPS, no seu domínio, com HTTPS automático.</CardDescription>
           </CardHeader>
           <CardContent className="text-sm text-slate-600">
@@ -120,6 +134,39 @@ export default function AutohospedarPage() {
               </button>
             ))}
           </div>
+          <div className="space-y-1.5">
+            <Label>Modelo</Label>
+            <Select value={form.mode} onValueChange={(v) => setForm((f) => ({ ...f, mode: v }))}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="dados-cliente">Dados do cliente, compute WooTech (principal)</SelectItem>
+                <SelectItem value="stack-cliente">Autohospedado total na minha VPS (premium)</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          {form.mode === "dados-cliente" && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label>Host do seu Postgres/Supabase</Label>
+                <Input value={form.dbHost} onChange={set("dbHost")} placeholder="db.suaempresa.com.br" />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Nome do banco</Label>
+                <Input value={form.dbName} onChange={set("dbName")} placeholder="woohub" />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Endpoint do seu MinIO</Label>
+                <Input value={form.minioEndpoint} onChange={set("minioEndpoint")} placeholder="https://arquivos.suaempresa.com.br" />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Bucket MinIO</Label>
+                <Input value={form.minioBucket} onChange={set("minioBucket")} placeholder="woohub-arquivos" />
+              </div>
+              <p className="text-xs text-slate-500 sm:col-span-2">
+                Sem senha aqui: credenciais entram depois pelo cofre seguro e ficam cifradas.
+              </p>
+            </div>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label>Empresa</Label>
@@ -155,14 +202,14 @@ export default function AutohospedarPage() {
             </div>
           </div>
           <Button onClick={generate} disabled={generating} className="w-full sm:w-auto">
-            {generating ? "Gerando…" : "Gerar stack para minha VPS"}
+            {generating ? "Gerando…" : form.mode === "dados-cliente" ? "Gerar pacote de conexão" : "Gerar stack para minha VPS"}
           </Button>
           {downloadUrl && (
             <div className="rounded-lg border border-green-300 bg-green-50 p-4 text-sm">
               <p className="font-semibold text-green-900">Pacote pronto.</p>
               <p className="text-green-800">Link de uso único, válido por 15 minutos. Não compartilhe: ele contém a sua licença.</p>
               <a href={downloadUrl} className="mt-2 inline-flex items-center gap-2 font-semibold text-green-900 underline">
-                <Download className="h-4 w-4" /> Baixar woohub-autohospedado.zip
+                <Download className="h-4 w-4" /> Baixar pacote (.zip)
               </a>
             </div>
           )}

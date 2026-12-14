@@ -302,3 +302,59 @@ export function zipStore(files: Record<string, string>, root = "woohub-autohospe
   end.writeUInt32LE(centralBuf.length, 12); end.writeUInt32LE(offset, 16);
   return Buffer.concat([...chunks, centralBuf, end]);
 }
+
+// Modelo principal alternativo (Paulo, 2026-12-13): compute/API/WAHA na
+// WooTech, Postgres/Supabase e MinIO do cliente. O painel registra só
+// endpoints (sem senha); credencial entra pelo cofre seguro e fica cifrada.
+// Nenhuma conexão com banco real é feita na geração.
+export interface DataClientContext extends PackageContext {
+  dbHost: string; dbName: string; minioEndpoint: string; minioBucket: string;
+}
+export function buildDataClientFiles(ctx: DataClientContext): Record<string, string> {
+  const plan = SELF_HOST_PLANS[ctx.plan];
+  const readme = `# WooHub — dados do cliente, compute WooTech — ${ctx.company}
+
+Modelo principal: API, painel e instâncias WhatsApp rodam no servidor
+WooTech; **banco de dados e arquivos ficam na sua infra**. Não usamos nosso
+banco para os seus clientes.
+
+- Plano ${plan.label}: R$ ${(plan.priceCents / 100).toFixed(2).replace(".", ",")} / ${plan.periodLabel}; setup R$ 1.275,00, mensalidade 30 dias depois.
+- Licença: até **${ctx.maxInstances} instâncias** e ${ctx.maxUsers} usuários. Excluir instância libera vaga; parar não libera.
+- Banco: ${ctx.dbHost} / ${ctx.dbName} (Postgres ou Supabase seu, região sa-east-1 recomendada).
+- Arquivos/áudios: MinIO seu em ${ctx.minioEndpoint}, bucket ${ctx.minioBucket}.
+- Domínio do painel: ${ctx.domain}. Licença válida até ${ctx.expiresAt}.
+
+## Próximos passos (sem senha em chat/e-mail)
+1. Crie um usuário de banco dedicado só para o WooHub (modelo em permissoes-banco.sql).
+2. Libere conexão TLS com pooler; restrinja por IP/VPN quando possível.
+3. Crie o bucket MinIO privado (modelo em politica-bucket.json) e uma chave só dele.
+4. Envie as credenciais pelo link do cofre seguro que a WooTech mandar — nunca por chat.
+5. A WooTech valida conexão, roda migrations no seu banco e ativa as instâncias.
+
+## Responsabilidades
+- WooTech: compute, API, WhatsApp, atualização, licença e suporte do software.
+- Cliente: banco, MinIO, backup/restore dos dados, custo e disponibilidade da infra de dados.
+- LGPD: cliente é controlador dos dados dos clientes dele; WooTech é operadora do processamento.
+`;
+  const sql = `-- Modelo de permissões mínimas (ajuste nomes; rode no SEU Postgres/Supabase)
+-- CREATE ROLE woohub_app LOGIN PASSWORD '<definida por você, enviada só pelo cofre>';
+-- GRANT CONNECT ON DATABASE ${ctx.dbName} TO woohub_app;
+-- GRANT USAGE, CREATE ON SCHEMA public TO woohub_app;
+-- Nunca use o usuário admin/postgres do projeto no dia a dia.
+`;
+  const policy = JSON.stringify({
+    Version: "2012-10-17",
+    Statement: [{ Effect: "Allow", Action: ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:ListBucket"],
+      Resource: [`arn:aws:s3:::${ctx.minioBucket}`, `arn:aws:s3:::${ctx.minioBucket}/*`] }],
+  }, null, 2);
+  const licenseJson = JSON.stringify({
+    produto: "WooHub dados do cliente (compute WooTech)", empresa: ctx.company,
+    dominio: ctx.domain, email: ctx.email, plano: ctx.plan, licenca_id: ctx.licenseId,
+    installation_id: ctx.installationId, validade: ctx.expiresAt,
+    limites: { instancias: ctx.maxInstances, usuarios: ctx.maxUsers },
+    dados: { banco_host: ctx.dbHost, banco: ctx.dbName, minio_endpoint: ctx.minioEndpoint, minio_bucket: ctx.minioBucket },
+    status: "aguardando credenciais pelo cofre seguro",
+  }, null, 2);
+  return { "README.md": readme, "licenca.json": licenseJson,
+           "permissoes-banco.sql": sql, "politica-bucket.json": policy };
+}

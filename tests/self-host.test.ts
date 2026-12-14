@@ -63,3 +63,19 @@ describe("limite de instâncias por licença", () => {
     expect(await resolveLicenseMaxInstances(fakeFetch as any, {} as any)).toBeNull();
   });
 });
+
+import { buildDataClientFiles } from "@/lib/self-host";
+describe("dados do cliente, compute WooTech", () => {
+  it("pacote de conexão sem senha e sem compose de app", () => {
+    const files = buildDataClientFiles({
+      plan: "anual", domain: "hub.empresa.com.br", email: "ti@empresa.com.br",
+      company: "Empresa Teste", maxInstances: 5, maxUsers: 10, profile: "recomendado",
+      licenseKey: "WOHUB-TESTE", licenseId: "lic1", installationId: "inst1",
+      expiresAt: "2027-12-13", dbHost: "db.empresa.com.br", dbName: "woohub",
+      minioEndpoint: "https://arquivos.empresa.com.br", minioBucket: "woohub-arquivos",
+    });
+    expect(files["README.md"]).toContain("Não usamos nosso");
+    expect(files["docker-compose.yml"]).toBeUndefined();
+    expect(Object.values(files).join("\n")).not.toMatch(/WOHUB-TESTE|password\s*=\s*\S+/i);
+  });
+});
