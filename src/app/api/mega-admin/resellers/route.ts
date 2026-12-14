@@ -4,6 +4,7 @@ import { authenticateRequest, isMegaAdmin } from "@/lib/access";
 import bcrypt from "bcryptjs";
 import { recordAudit } from "@/lib/audit";
 import { isStrongPassword } from "@/lib/security/password";
+import { sendResellerWelcomeEmail } from "@/lib/email";
 
 export async function GET(request: NextRequest) {
     const authResult = await authenticateRequest(request);
@@ -190,10 +191,21 @@ export async function POST(request: NextRequest) {
             metadata: { name: result.reseller.name, ownerEmail: normalizedEmail, planId: selectedPlan.id, planCode: selectedPlan.code },
         });
 
+        // Boas-vindas via Resend (não bloqueia a criação se o e-mail falhar).
+        const welcome = await sendResellerWelcomeEmail({
+            name: ownerName || name,
+            email: normalizedEmail,
+            temporaryPassword: password || undefined,
+            planName: selectedPlan.name,
+            planPriceCents: selectedPlan.priceCents,
+            maxInstances: selectedPlan.maxInstances,
+        });
+
         return NextResponse.json({
             status: true,
             message: "Revendedor white label criado com sucesso!",
             data: result.reseller,
+            welcomeEmail: { sent: welcome.sent, reason: welcome.reason },
         });
     } catch (error: any) {
         console.error("Error creating reseller:", error);
