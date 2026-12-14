@@ -1,19 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser } from "@/lib/api-auth";
 import { safeFetch, SsrfError } from "@/lib/security/ssrf";
 import { audit } from "@/lib/audit";
 import { invalidateQuotaCache } from "@/lib/quota";
 import { assertPlanForMode, CommercialRuleError } from "@/lib/commercial";
-
-const onboardingSchema = z.object({
-    customerType: z.enum(["DIRECT", "RESELLER"]),
-    planCode: z.string().trim().min(1).max(64),
-    domain: z.string().trim().max(253).optional().or(z.literal("")),
-    supabaseUrl: z.string().url().optional().or(z.literal("")),
-    minioUrl: z.string().url().optional().or(z.literal("")),
-});
+import { onboardingInfrastructure, onboardingSchema } from "@/lib/onboarding";
 
 async function checkEndpoint(rawUrl: string | undefined, label: string) {
     if (!rawUrl) return { label, configured: false, reachable: false, status: null, message: "Não configurado" };
@@ -48,13 +40,17 @@ export async function POST(request: NextRequest) {
     if (!user?.tenantId || !user.id) return NextResponse.json({ status: false, message: "Não autenticado" }, { status: 401 });
 
     const parsed = onboardingSchema.safeParse(await request.json().catch(() => ({})));
-    if (!parsed.success) return NextResponse.json({ status: false, message: "Revise os dados do onboarding", errors: parsed.error.flatten() }, { status: 400 });
+    if (!parsed.success) return NextResponse.json({ status: false, code: "ONBOARDING_INVALID", message: parsed.error.issues[0]?.message || "Revise os dados do onboarding", errors: parsed.error.flatten() }, { status: 400 });
 
     const { customerType, planCode, domain, supabaseUrl, minioUrl } = parsed.data;
-    const [supabase, minio] = await Promise.all([
+    const isReseller = customerType === "RESELLER";
+    const [supabase, minio] = isReseller ? await Promise.all([
         checkEndpoint(supabaseUrl, "Supabase"),
         checkEndpoint(minioUrl, "MinIO"),
-    ]);
+    ]) : [
+        { label: "Supabase", configured: false, reachable: false, status: null, message: "Infraestrutura WooTech" },
+        { label: "MinIO", configured: false, reachable: false, status: null, message: "Infraestrutura WooTech" },
+    ];
     const connectionErrors = [supabase, minio].filter((item) => item.configured && !item.reachable);
     if (connectionErrors.length) {
         return NextResponse.json({ status: false, code: "INTEGRATION_UNREACHABLE", message: "Não foi possível validar todas as conexões", data: { checks: [supabase, minio] } }, { status: 422 });
@@ -81,7 +77,7 @@ export async function POST(request: NextRequest) {
         }
         const features = {
             ...previous,
-            onboarding: { completed: true, completedAt: now.toISOString(), customerType, planCode, domain: domain || null, connections: { supabase: supabaseUrl || null, minio: minioUrl || null, validatedAt: now.toISOString() } },
+            onboarding: { completed: true, completedAt: now.toISOString(), customerType, planCode, domain: domain || null, infrastructure: onboardingInfrastructure(customerType), connections: { supabase: isReseller ? supabaseUrl || null : null, minio: isReseller ? minioUrl || null : null, validatedAt: isReseller ? now.toISOString() : null } },
         };
         const tenant = await tx.tenant.update({ where: { id: user.tenantId! }, data: { resellerId, commercialMode: mode, maxInstances: plan.maxInstances, features } });
         const subscription = await tx.subscription.upsert({
@@ -93,8 +89,8 @@ export async function POST(request: NextRequest) {
     });
 
     invalidateQuotaCache(user.tenantId);
-    await audit({ tenantId: user.tenantId, actorUserId: user.id, actorLabel: user.email || "usuário", action: "onboarding.completed", resource: "tenant", resourceId: user.tenantId, metadata: { customerType, planCode, supabaseValidated: supabase.reachable, minioValidated: minio.reachable } });
-    return NextResponse.json({ status: true, message: "Onboarding concluído", data: { plan: plan.code, customerType, resellerId: result.resellerId, checks: [supabase, minio], stack: { ready: true, domain: domain || null, nextStep: "Gere a stack no painel e use as conexões validadas." } } }, { status: 201 });
+    await audit({ tenantId: user.tenantId, actorUserId: user.id, actorLabel: user.email || "usuário", action: "onboarding.completed", resource: "tenant", resourceId: user.tenantId, metadata: { customerType, planCode, infrastructure: onboardingInfrastructure(customerType), supabaseValidated: supabase.reachable, minioValidated: minio.reachable } });
+    return NextResponse.json({ status: true, message: "Onboarding concluído", data: { plan: plan.code, customerType, resellerId: result.resellerId, checks: isReseller ? [supabase, minio] : [], infrastructure: onboardingInfrastructure(customerType), stack: { ready: true, domain: domain || null, nextStep: isReseller ? "Gere a stack no painel e use as conexões validadas." : "Infraestrutura WooTech pronta. Crie sua primeira instância e escaneie o QR Code." } } }, { status: 201 });
     } catch (error) {
         if (error instanceof CommercialRuleError) return NextResponse.json({ status: false, code: error.code, message: error.message }, { status: error.status });
         throw error;
