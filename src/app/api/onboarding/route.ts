@@ -68,7 +68,8 @@ export async function POST(request: NextRequest) {
     const existing = await prisma.tenant.findUnique({ where: { id: user.tenantId }, select: { features: true, resellerId: true } });
     const previous = (existing?.features && typeof existing.features === "object" && !Array.isArray(existing.features)) ? existing.features as Record<string, unknown> : {};
     const now = new Date();
-    const periodEnd = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
+    const trialDays = plan.trialDays > 0 ? plan.trialDays : 7;
+    const periodEnd = new Date(now.getTime() + trialDays * 24 * 60 * 60 * 1000);
 
     const result = await prisma.$transaction(async (tx) => {
         let resellerId = existing?.resellerId ?? null;

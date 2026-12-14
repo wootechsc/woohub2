@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
 
-type Plan = { id: string; code: string; name: string; description?: string | null; priceCents: number; maxInstances: number; maxUsers: number; status?: string };
+type Plan = { id: string; code: string; name: string; description?: string | null; priceCents: number; period?: string; maxInstances: number; maxUsers: number; trialDays?: number; commercialMode?: string; status?: string };
 type Check = { label: string; configured: boolean; reachable: boolean; status: number | null; message: string };
 
 export default function OnboardingPage() {
@@ -25,11 +25,13 @@ export default function OnboardingPage() {
 
     useEffect(() => {
         fetch("/api/plans").then((r) => r.json()).then((body) => {
-            const available = (body.data ?? []).filter((p: Plan) => p.status === "ACTIVE");
+            const available = (body.data ?? []).filter((p: Plan) => p.status === "ACTIVE" && !p.code.includes("teste-interno"));
             setPlans(available);
-            if (available[0]) setPlanCode(available[0].code);
         }).catch(() => toast.error("Não foi possível carregar os planos")).finally(() => setLoadingPlans(false));
     }, []);
+
+    const visiblePlans = plans.filter((p) => (customerType === "RESELLER" ? p.commercialMode === "WHITE_LABEL" : p.commercialMode === "DIRECT"));
+    useEffect(() => { if (visiblePlans[0] && !visiblePlans.some((p) => p.code === planCode)) setPlanCode(visiblePlans[0].code); }, [customerType, plans]); // eslint-disable-line react-hooks/exhaustive-deps
 
     async function submit(event: React.FormEvent) {
         event.preventDefault();
@@ -52,7 +54,7 @@ export default function OnboardingPage() {
             <Card><CardHeader><CardTitle>1. Tipo de operação</CardTitle></CardHeader><CardContent className="grid gap-4 md:grid-cols-2">
                 {[{ value: "DIRECT", title: "Cliente normal", text: "Use a Woohub para operar suas próprias instâncias." }, { value: "RESELLER", title: "Cliente revenda", text: "Prepare uma operação white label para seus próprios clientes." }].map((item) => <button type="button" key={item.value} onClick={() => setCustomerType(item.value as "DIRECT" | "RESELLER")} className={`rounded-xl border p-5 text-left transition ${customerType === item.value ? "border-orange-500 bg-orange-50 ring-2 ring-orange-200" : "border-slate-200 bg-white hover:border-orange-300"}`}><div className="flex items-center gap-3"><ShieldCheck className="text-orange-600" size={20} /><strong>{item.title}</strong></div><p className="mt-2 text-sm text-slate-600">{item.text}</p></button>)}
             </CardContent></Card>
-            <Card><CardHeader><CardTitle>2. Plano inicial</CardTitle></CardHeader><CardContent>{loadingPlans ? <p className="text-sm text-slate-500">Carregando planos...</p> : <div className="grid gap-3 md:grid-cols-3">{plans.map((plan) => <button type="button" key={plan.id} onClick={() => setPlanCode(plan.code)} className={`rounded-xl border p-4 text-left ${planCode === plan.code ? "border-orange-500 bg-orange-50" : "border-slate-200"}`}><strong>{plan.name}</strong><p className="mt-1 text-xs text-slate-500">{plan.maxInstances} instância(s) · {plan.maxUsers} usuário(s)</p><p className="mt-3 font-bold text-orange-600">R$ {(plan.priceCents / 100).toFixed(2).replace(".", ",")}</p></button>)}</div>}</CardContent></Card>
+            <Card><CardHeader><CardTitle>2. Plano inicial</CardTitle></CardHeader><CardContent>{loadingPlans ? <p className="text-sm text-slate-500">Carregando planos...</p> : <div className="grid gap-3 md:grid-cols-3">{visiblePlans.map((plan) => <button type="button" key={plan.id} onClick={() => setPlanCode(plan.code)} className={`rounded-xl border p-4 text-left ${planCode === plan.code ? "border-orange-500 bg-orange-50" : "border-slate-200"}`}><strong>{plan.name}</strong><p className="mt-1 text-xs text-slate-500">{plan.maxInstances} instância(s) · {plan.maxUsers} usuário(s)</p><p className="mt-3 font-bold text-orange-600">R$ {(plan.priceCents / 100).toFixed(2).replace(".", ",")}<span className="text-xs font-medium text-slate-500">{plan.period === "YEARLY" ? "/ano" : "/mês"} · teste grátis {plan.trialDays || 7} dias</span></p></button>)}</div>}{!loadingPlans && visiblePlans.length === 0 && <p className="text-sm text-slate-600">Nenhum plano disponível para este tipo de operação no momento. Fale com o suporte WooTech.</p>}</CardContent></Card>
             <Card><CardHeader><CardTitle>3. Domínio e serviços da stack</CardTitle></CardHeader><CardContent className="grid gap-4 md:grid-cols-2">
                 <label className="text-sm font-medium">Domínio da operação<input value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="app.suaempresa.com.br" className="mt-1 h-10 w-full rounded-md border border-slate-200 px-3 text-sm" /></label>
                 <label className="text-sm font-medium">URL do Supabase<input value={supabaseUrl} onChange={(e) => setSupabaseUrl(e.target.value)} placeholder="https://seu-projeto.supabase.co" className="mt-1 h-10 w-full rounded-md border border-slate-200 px-3 text-sm" /></label>

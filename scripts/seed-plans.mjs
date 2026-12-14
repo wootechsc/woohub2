@@ -97,7 +97,7 @@ function buildCatalog() {
             storageLimitMb: tier.storageLimitMb,
             retentionDays: tier.retentionDays,
             maxInstallations: 0,
-            trialDays: 0,
+            trialDays: 7,
             gracePeriodDays: 0,
             status: "ACTIVE",
         };
