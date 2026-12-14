@@ -67,6 +67,9 @@ const megaAdminMobileGroups: NavGroup[] = [
             { href: "/dashboard/mega-admin/domains", label: "Domínios", icon: Link2 },
             { href: "/dashboard/system-monitor", label: "Saúde da API", icon: Activity },
             { href: "/dashboard/mega-admin/audit", label: "Auditoria", icon: ScrollText },
+            { href: "/dashboard/mega-admin/mcp", label: "MCP", icon: Bot },
+            { href: "/dashboard/api-keys", label: "Chaves de API", icon: KeyRound },
+            { href: "/dashboard/webhooks", label: "Webhooks & API", icon: Webhook },
             { href: "/dashboard/account", label: "Minha conta e senha", icon: UserCircle },
         ],
     },
@@ -148,7 +151,7 @@ export function MobileNav({ appName = "Woohub", theme, userRole: propUserRole }:
     const currentTheme = theme || fallbackTheme;
 
     const activeNavGroups =
-        userRole === "MEGA_ADMIN" ? megaAdminMobileGroups :
+        userRole === "MEGA_ADMIN" ? [...megaAdminMobileGroups, ...navGroups] :
         (userRole === "SUPER_ADMIN" || userRole === "SUPERADMIN") ? superAdminMobileGroups :
         navGroups;
 

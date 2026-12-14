@@ -4,10 +4,10 @@ import { describe, expect, it } from "vitest";
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
 describe("troca de senha do Mega Admin na tela", () => {
-    it("guard permite a própria conta sem liberar o painel de cliente", () => {
+    it("guard libera todas as funções para o Mega Admin", () => {
         const layout = read("src/app/dashboard/layout.tsx");
-        expect(layout).toContain('pathname === "/dashboard/account"');
-        expect(layout).toContain('router.replace("/dashboard/mega-admin")');
+        expect(layout).toContain('if (userRole === "MEGA_ADMIN")');
+        expect(layout).toContain("sem restrição de rota");
     });
 
     it("menus desktop e mobile apontam para Minha conta e senha", () => {

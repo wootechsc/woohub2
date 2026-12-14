@@ -434,8 +434,10 @@ async function authenticateSession(pathname: string, method: string): Promise<Au
         if (!resellerId && membership.tenant?.resellerId) {
             resellerId = membership.tenant.resellerId;
         }
-    } else if (!isSuperAdmin && !isMegaAdmin) {
+    } else if (!isSuperAdmin) {
         // Lazily provision the initial company (migration safety net).
+        // Mega Admin também: sem empresa própria ele ficava sem Chaves de
+        // API/MCP e sem funções operacionais (tudo liberado p/ Mega Admin).
         const provisioned = await ensureTenantForUser(user);
         tenantId = provisioned.tenantId;
         tenantRole = provisioned.tenantRole;

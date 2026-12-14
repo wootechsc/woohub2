@@ -120,8 +120,7 @@ export function SidebarNav({ userRole: propUserRole }: SidebarNavProps = {}) {
         },
     ];
 
-    // MEGA ADMIN: SOMENTE plataforma/revendedores/clientes/domínios.
-    // Nenhum item de cliente final (Instâncias/Conversas/Campanhas/...).
+    // MEGA ADMIN: plataforma + API/MCP + operação (todas as funções).
     const megaAdminGroups: NavGroup[] = [
         { id: "mega-plataforma", label: "PLATAFORMA", items: [
             { href: "/dashboard/mega-admin", label: "Painel Mega Admin", icon: Shield },
@@ -146,6 +145,11 @@ export function SidebarNav({ userRole: propUserRole }: SidebarNavProps = {}) {
             { href: "/dashboard/mega-admin/licenses", label: "Licenças", icon: KeyRound },
             { href: "/dashboard/autohospedar", label: "Autohospedar / Gerar stack", icon: Server },
         ]},
+        { id: "mega-api-mcp", label: "API E MCP", items: [
+            { href: "/dashboard/mega-admin/mcp", label: "MCP", icon: Bot },
+            { href: "/dashboard/api-keys", label: "Chaves de API", icon: KeyRound },
+            { href: "/dashboard/webhooks", label: "Webhooks & API", icon: Webhook },
+        ]},
         { id: "mega-sistema", label: "SISTEMA", items: [
             { href: "/dashboard/mega-admin/audit", label: "Auditoria", icon: FileText },
             { href: "/dashboard/mega-admin/settings", label: "Configurações da plataforma", icon: Sliders },
@@ -166,9 +170,9 @@ export function SidebarNav({ userRole: propUserRole }: SidebarNavProps = {}) {
         ],
     };
 
-    // Grupos EXCLUSIVOS por papel (antes operacional vazava p/ Mega/Super).
+    // Mega Admin: grupos da plataforma + grupos operacionais (tudo liberado).
     const activeGroups: NavGroup[] =
-        userRole === "MEGA_ADMIN" ? megaAdminGroups :
+        userRole === "MEGA_ADMIN" ? [...megaAdminGroups, ...operationalGroups] :
         (userRole === "SUPER_ADMIN" || userRole === "SUPERADMIN") ? [superAdminGroup] :
         operationalGroups;
 

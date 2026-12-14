@@ -36,21 +36,13 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
         }
     }, [status, pathname, router]);
 
-    // Guard de papéis: Mega Admin só plataforma; Super só revenda; cliente
-    // nunca mega/super. Única exceção: Mega em modo suporte explícito à
-    // revenda (?supportResellerId=, auditado nas APIs super-admin).
+    // Guard de papéis: Mega Admin tem TODAS as funções liberadas (plataforma,
+    // operação, Chaves de API e MCP — decisão Paulo 2026-12-14); Super só
+    // revenda; cliente nunca mega/super.
     useEffect(() => {
         if (status !== "authenticated" || !userRole || !pathname) return;
-        const supportMode =
-            pathname.startsWith("/dashboard/super-admin") && searchParams.has("supportResellerId");
-        if (userRole === "MEGA_ADMIN" && !supportMode) {
-            const allowed =
-                pathname.startsWith("/dashboard/mega-admin") ||
-                pathname === "/dashboard/account" ||
-                pathname === "/dashboard/plans" ||
-                pathname.startsWith("/dashboard/autohospedar") ||
-                pathname.startsWith("/dashboard/system-monitor");
-            if (!allowed) router.replace("/dashboard/mega-admin");
+        if (userRole === "MEGA_ADMIN") {
+            // sem restrição de rota
         } else if (userRole === "SUPER_ADMIN" || userRole === "SUPERADMIN") {
             if (!pathname.startsWith("/dashboard/super-admin") && pathname !== "/dashboard/account") {
                 router.replace("/dashboard/super-admin");
