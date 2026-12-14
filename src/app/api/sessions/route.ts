@@ -3,6 +3,7 @@ import { waManager } from "@/modules/whatsapp/manager";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser, getAccessibleSessions } from "@/lib/api-auth";
 import { quotaErrorResponse } from "@/lib/quota";
+import { sendConnectLink } from "@/lib/instance-notify";
 
 export const dynamic = 'force-dynamic';
 
@@ -37,6 +38,12 @@ export async function POST(request: NextRequest) {
 
         const body = await request.json();
         const { name, sessionId } = body;
+        const clientEmail = typeof body.clientEmail === "string" && body.clientEmail.includes("@")
+            ? body.clientEmail.trim().toLowerCase() : null;
+        const clientPhone = typeof body.clientPhone === "string" && body.clientPhone.replace(/\D/g, "").length >= 10
+            ? body.clientPhone.replace(/\D/g, "")
+            : typeof body.phone === "string" && body.phone.replace(/\D/g, "").length >= 10
+                ? body.phone.replace(/\D/g, "") : null;
 
         if (!name) {
             return NextResponse.json({ status: false, message: "Informe um nome para a instância.", error: "Informe um nome para a instância." }, { status: 400 });
@@ -46,7 +53,20 @@ export async function POST(request: NextRequest) {
         const session = await waManager.createSession(user.id, name, sessionId);
         // Fluxo comercial: criar já prepara o QR Code, sem etapa extra.
         void waManager.startSession(session.sessionId).catch((error) => console.error("Start new session error:", error));
-        return NextResponse.json({ status: true, message: "Instância criada. Escaneie o QR Code para conectar.", data: session });
+        // Cliente informado: gera o link de conexão e envia por e-mail/WhatsApp,
+        // para ele conectar sem entrar no painel.
+        let connectLink: Awaited<ReturnType<typeof sendConnectLink>> | null = null;
+        if (clientEmail || clientPhone) {
+            connectLink = await sendConnectLink(session.sessionId, { clientEmail, clientPhone })
+                .catch((error) => { console.error("Connect link send error:", error); return null; });
+        }
+        return NextResponse.json({
+            status: true,
+            message: connectLink && (connectLink.email.sent || connectLink.whatsapp.sent)
+                ? "Instância criada e link de conexão enviado ao cliente."
+                : "Instância criada. Escaneie o QR Code para conectar.",
+            data: { ...session, connectLink },
+        });
     } catch (error) {
         const quotaError = quotaErrorResponse(error);
         if (quotaError) return quotaError;

@@ -29,6 +29,7 @@ import { logger } from "@/lib/logger";
 import { emitToInstance } from "@/lib/realtime";
 import { assertSendQuota } from "@/lib/quota";
 import { normalizePhone, phoneFromJid, samePhone } from "@/lib/phone";
+import { alertInstanceDisconnected, clearDisconnectAlert } from "@/lib/instance-notify";
 
 const MAX_RECONNECT_ATTEMPTS = 3;
 
@@ -219,6 +220,7 @@ export class WhatsAppInstance {
                     } catch (e) { /* ignore */ }
                     logger.success("Instance", `Session ${this.sessionId} credentials deleted.`);
 
+                    void alertInstanceDisconnected(this.sessionId, "sessão encerrada no WhatsApp (logout)");
                     // Remove from memory manager
                     this.onRemovedFromManager?.();
                     return;
@@ -281,6 +283,7 @@ export class WhatsAppInstance {
                     logger.error("Instance",
                         `Session ${this.sessionId} max reconnects (${MAX_RECONNECT_ATTEMPTS}) reached. Auto-stopped.`
                     );
+                    void alertInstanceDisconnected(this.sessionId, "não conseguiu reconectar automaticamente");
 
                     // Remove from memory manager
                     this.onRemovedFromManager?.();
@@ -323,6 +326,7 @@ export class WhatsAppInstance {
                     where: { sessionId: this.sessionId },
                     data: { status: "CONNECTED", qr: null, mismatchPhone: null }
                 });
+                void clearDisconnectAlert(this.sessionId);
 
                 try {
                     await syncGroups(this.socket as WASocket, this.sessionId);

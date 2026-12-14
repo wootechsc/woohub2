@@ -57,6 +57,7 @@ export function SessionManager({ user }: { user: any }) {
     // Form fields matching Screen 3
     const [newSessionName, setNewSessionName] = useState("");
     const [newSessionPhone, setNewSessionPhone] = useState("");
+    const [newClientEmail, setNewClientEmail] = useState("");
     const [teamTag, setTeamTag] = useState("");
     const [welcomeMessage, setWelcomeMessage] = useState("");
     const [loading, setLoading] = useState(false);
@@ -142,6 +143,8 @@ export function SessionManager({ user }: { user: any }) {
                     userId: user?.id,
                     name: newSessionName,
                     phone: newSessionPhone ? newSessionPhone.replace(/\D/g, '') : undefined,
+                    clientPhone: newSessionPhone ? newSessionPhone.replace(/\D/g, '') : undefined,
+                    clientEmail: newClientEmail.trim() || undefined,
                 }),
             });
             const responseData = await res.json();
@@ -157,10 +160,14 @@ export function SessionManager({ user }: { user: any }) {
 
             setSessions((prev) => [...prev, created]);
             setCreatedSessionId(created.sessionId);
-            toast.success("Instância criada com sucesso!");
+            const link = created.connectLink;
+            toast.success(link && (link.email?.sent || link.whatsapp?.sent)
+                ? "Instância criada e link de conexão enviado ao cliente (e-mail/WhatsApp)."
+                : "Instância criada com sucesso!");
             setIsCreateOpen(false);
             setNewSessionName("");
             setNewSessionPhone("");
+            setNewClientEmail("");
             setTeamTag("");
             setWelcomeMessage("");
             setCurrentStep(1);
@@ -473,6 +480,22 @@ export function SessionManager({ user }: { user: any }) {
                             </div>
                         </div>
 
+                        <div>
+                            <Label className="text-xs font-semibold text-slate-700">
+                                E-mail do cliente (recebe o link para conectar, sem entrar no painel)
+                            </Label>
+                            <Input
+                                type="email"
+                                value={newClientEmail}
+                                onChange={(e) => setNewClientEmail(e.target.value)}
+                                placeholder="cliente@empresa.com.br"
+                                className="mt-1.5 h-10 rounded-xl bg-slate-50 border-slate-200 text-sm focus-visible:ring-[#FF6600]"
+                            />
+                            <p className="text-[11px] text-slate-400 mt-1">
+                                Ao criar, enviamos o link de conexão por e-mail e WhatsApp. Se a instância
+                                desconectar, o cliente é alertado nos dois canais com link para reconectar.
+                            </p>
+                        </div>
                         <div>
                             <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider mb-3">
                                 Configurações opcionais

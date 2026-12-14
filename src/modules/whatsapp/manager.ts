@@ -189,6 +189,45 @@ export class WhatsAppManager {
         await this.startSession(sessionId);
     }
 
+    /**
+     * Envia texto ao cliente por uma instância CONECTADA (nunca pela própria
+     * instância desconectada). Preferência: instância da mesma empresa;
+     * senão a instância de suporte da plataforma (SUPPORT_WHATSAPP_SESSION_ID).
+     * Sem remetente conectado, retorna sent=false — nunca finge entrega.
+     */
+    async sendTextFromConnected(input: {
+        phone: string;
+        text: string;
+        tenantId?: string | null;
+        excludeSessionId?: string;
+    }): Promise<{ sent: boolean; via?: string; reason?: string }> {
+        const digits = String(input.phone || "").replace(/\D/g, "");
+        if (digits.length < 10) return { sent: false, reason: "telefone inválido" };
+        const jid = `${digits.startsWith("55") ? digits : `55${digits}`}@s.whatsapp.net`;
+
+        const connected = this.getAllSessions().filter(
+            (inst) => inst.status === "CONNECTED" && inst.socket && inst.sessionId !== input.excludeSessionId,
+        );
+        let sender = undefined as WhatsAppInstance | undefined;
+        if (input.tenantId && connected.length) {
+            const rows = await prisma.session.findMany({
+                where: { sessionId: { in: connected.map((i) => i.sessionId) }, tenantId: input.tenantId },
+                select: { sessionId: true },
+            });
+            sender = connected.find((i) => rows.some((r) => r.sessionId === i.sessionId));
+        }
+        if (!sender && process.env.SUPPORT_WHATSAPP_SESSION_ID) {
+            sender = connected.find((i) => i.sessionId === process.env.SUPPORT_WHATSAPP_SESSION_ID);
+        }
+        if (!sender) return { sent: false, reason: "nenhuma instância conectada para enviar" };
+        try {
+            await sender.socket!.sendMessage(jid, { text: input.text });
+            return { sent: true, via: sender.sessionId };
+        } catch (error) {
+            return { sent: false, reason: error instanceof Error ? error.message : "falha no envio WhatsApp" };
+        }
+    }
+
     async requestPairingCode(sessionId: string, phoneNumber: string) {
         const instance = this.sessions.get(sessionId);
         if (!instance) throw new Error("Instance not found or not running");

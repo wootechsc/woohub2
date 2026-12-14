@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
 import { toast } from "sonner";
-import { ArrowLeft, Play, Square, RotateCcw, LogOut, Power, Trash2, QrCode, Activity, HardDrive, Wifi, MemoryStick, Copy, Check, AlertTriangle, Phone } from "lucide-react";
+import { ArrowLeft, Play, Square, RotateCcw, LogOut, Power, Trash2, QrCode, Activity, HardDrive, Wifi, MemoryStick, Copy, Check, AlertTriangle, Phone, Share2 } from "lucide-react";
 import Link from "next/link";
 import TestInteractiveCard from "@/components/sessions/test-interactive-card";
 import { io, Socket } from "socket.io-client";
@@ -72,6 +72,9 @@ export default function SessionDetailPage() {
     const [uptime, setUptime] = useState(0);
     const [systemMetrics, setSystemMetrics] = useState<any>(null);
     const [phoneNumber, setPhoneNumber] = useState("");
+    const [clientEmail, setClientEmail] = useState("");
+    const [clientPhone, setClientPhone] = useState("");
+    const [sendingLink, setSendingLink] = useState(false);
     const [pairingCode, setPairingCode] = useState<string | null>(null);
     const [isPairing, setIsPairing] = useState(false);
     const [reconnectPhone, setReconnectPhone] = useState("");
@@ -258,6 +261,27 @@ export default function SessionDetailPage() {
         } finally {
             toast.dismiss(loadingToast);
         }
+    };
+
+
+    const sendConnectLink = async () => {
+        setSendingLink(true);
+        try {
+            const res = await fetch(`/api/sessions/${sessionId}/connect-link`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    clientEmail: clientEmail.trim() || undefined,
+                    clientPhone: clientPhone.replace(/\D/g, '') || undefined,
+                }),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.message || 'Falha ao enviar o link');
+            toast.success(data.message || 'Link enviado ao cliente');
+            if (data.data?.link) await navigator.clipboard.writeText(data.data.link).catch(() => undefined);
+        } catch (e: any) {
+            toast.error(e.message || 'Falha ao enviar o link');
+        } finally { setSendingLink(false); }
     };
 
     const handlePairingRequest = async () => {
@@ -518,6 +542,17 @@ export default function SessionDetailPage() {
                                 {qrCode ? "Gerar novo QR Code" : "Obter QR Code"}
                             </Button>
                         )}
+
+
+                        <div className="border-t my-4 pt-4 space-y-2">
+                            <p className="text-sm font-bold text-slate-900">Link para o cliente conectar</p>
+                            <p className="text-xs text-slate-500">Ele abre o link, escaneia o QR e conecta sem entrar no painel. Enviamos por e-mail e WhatsApp; se desconectar, alertamos nos dois canais.</p>
+                            <Input type="email" value={clientEmail} onChange={(e) => setClientEmail(e.target.value)} placeholder="E-mail do cliente" />
+                            <Input value={clientPhone} onChange={(e) => setClientPhone(e.target.value)} placeholder="WhatsApp do cliente (DDD + número)" />
+                            <Button variant="outline" className="w-full justify-start text-[#FF6600] hover:text-[#FF5500]" onClick={sendConnectLink} disabled={sendingLink}>
+                                <Share2 className="mr-2 h-4 w-4" /> {sendingLink ? 'Enviando…' : 'Enviar link ao cliente'}
+                            </Button>
+                        </div>
 
                         <Button
                             variant="outline"

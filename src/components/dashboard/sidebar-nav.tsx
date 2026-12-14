@@ -36,6 +36,7 @@ import {
     UserCircle,
     Sliders,
     Server,
+    LifeBuoy,
 } from "lucide-react";
 import { useSidebar } from "./sidebar-context";
 import {
@@ -105,6 +106,7 @@ export function SidebarNav({ userRole: propUserRole }: SidebarNavProps = {}) {
                 { href: "/dashboard/autoreply", label: "Automações", icon: Bot },
                 { href: "/dashboard/system-monitor", label: "Relatórios", icon: Activity },
                 { href: "/dashboard/settings", label: "Configurações", icon: Sliders },
+                { href: "/dashboard/suporte", label: "Suporte 24 horas", icon: LifeBuoy },
             ],
         },
         {
@@ -153,6 +155,7 @@ export function SidebarNav({ userRole: propUserRole }: SidebarNavProps = {}) {
         { id: "mega-sistema", label: "SISTEMA", items: [
             { href: "/dashboard/mega-admin/audit", label: "Auditoria", icon: FileText },
             { href: "/dashboard/mega-admin/settings", label: "Configurações da plataforma", icon: Sliders },
+            { href: "/dashboard/mega-admin/support", label: "Suporte 24h — fila", icon: LifeBuoy },
             { href: "/dashboard/account", label: "Minha conta e senha", icon: UserCircle },
         ]},
     ];
@@ -166,6 +169,7 @@ export function SidebarNav({ userRole: propUserRole }: SidebarNavProps = {}) {
             { href: `/dashboard/super-admin/clients${supportQuery}`, label: "Meus clientes", icon: Users },
             { href: `/dashboard/super-admin/plans${supportQuery}`, label: "Planos de revenda", icon: Package },
             { href: `/dashboard/super-admin/branding${supportQuery}`, label: "Minha marca", icon: Palette },
+            { href: "/dashboard/suporte", label: "Suporte 24 horas", icon: LifeBuoy },
             { href: "/dashboard/account", label: "Minha conta e senha", icon: UserCircle },
         ],
     };

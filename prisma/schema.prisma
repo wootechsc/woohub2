@@ -1032,3 +1032,40 @@ model LicenseValidation {
   @@index([createdAt])
 }
 
+
+// Suporte 24h: chat com agente; sem resolução, escala para a equipe.
+model SupportTicket {
+  id           String   @id @default(cuid())
+  tenantId     String?
+  userId       String?
+  clientName   String?
+  clientEmail  String?
+  clientPhone  String?
+  subject      String   @default("Suporte")
+  status       String   @default("AGENT") // AGENT, ESCALATED, ANSWERED, RESOLVED
+  priority     String   @default("NORMAL") // NORMAL, HIGH
+  agentTurns   Int      @default(0)
+  escalatedAt  DateTime?
+  assignedToId String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  messages SupportMessage[]
+
+  @@index([status, updatedAt])
+  @@index([tenantId])
+  @@index([userId])
+}
+
+model SupportMessage {
+  id        String   @id @default(cuid())
+  ticketId  String
+  author    String   // CLIENT, AGENT, TEAM
+  authorId  String?
+  body      String   @db.Text
+  createdAt DateTime @default(now())
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId, createdAt])
+}
